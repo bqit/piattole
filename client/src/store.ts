@@ -1,0 +1,231 @@
+import { create } from 'zustand';
+import { computeBoard, type Board } from './scene/board.ts';
+import type { Animal, Card, ChatMessage, ClientView, DealEvent, PassedEvent, ResolvedEvent, Session } from '@piattole/shared';
+
+/** Distribuzione in corso. `ts` è il moltiplicatore dei tempi letto quando è partita. */
+export interface DealAnim extends DealEvent {
+  startAt: number;
+  ts: number;
+}
+
+/** Rivelazione in corso: la carta vola al centro, suspense, si gira, poi va nelle penalità. */
+export interface RevealAnim extends ResolvedEvent {
+  startAt: number;
+  ts: number;
+  /** Le righe del registro da questo numero in poi svelano l'esito: restano nascoste finché la carta non si gira. */
+  logFrom: number;
+  /** true finché la carta è al centro. */
+  active: boolean;
+}
+
+/** Carta lanciata (offerta o passata): serve allo stile del volo. */
+export interface MoveAnim extends PassedEvent {
+  type: 'offered' | 'passed';
+  startAt: number;
+  ts: number;
+}
+
+export interface OverAnim {
+  startAt: number;
+  loserId: string;
+}
+
+export type ToastKind = 'info' | 'error' | 'good' | 'bad';
+export interface Toast {
+  id: number;
+  text: string;
+  kind: ToastKind;
+}
+
+export interface Pop {
+  id: number;
+  text: string;
+  tone: 'claim' | 'good' | 'bad' | 'info';
+  /** Per la dichiarazione: l'animale, così la scritta prende il suo colore e la sua icona. */
+  animal?: Animal;
+  /** Resta finché non arriva un'altra scritta (la dichiarazione resta fino alla risposta). */
+  sticky?: boolean;
+  /** Animazione d'entrata: normale, "ti hanno scoperto" (crolla e trema), "ci è cascato" (rimbalza). */
+  anim?: 'pop' | 'caught' | 'fooled';
+}
+
+export interface Bubble {
+  id: number;
+  text: string;
+  /** La reazione rapida, se lo è: l'interfaccia mostra la sua etichetta di solo testo. */
+  reaction?: ChatMessage['reaction'];
+}
+
+interface State {
+  assetsReady: boolean;
+  progress: number;
+  connected: boolean;
+  /** Sto cercando di rientrare nella stanza salvata. */
+  resuming: boolean;
+  session: Session | null;
+  /** La vista mostrata: segue quella del server, ma solo quando le animazioni precedenti sono finite. */
+  view: ClientView | null;
+  /** Un'animazione della coda è in corso: niente menu. */
+  busy: boolean;
+  deal: DealAnim | null;
+  reveal: RevealAnim | null;
+  move: MoveAnim | null;
+  over: OverAnim | null;
+  /** La partita è finita ma la rivelazione dell'ultima carta è ancora in corso: niente spoiler. */
+  overPending: boolean;
+  /** Piccola scossa della camera dopo una risposta sbagliata. */
+  shakeAt: number;
+  /** Fino a questo istante le carte saltano subito alla posizione finale (tab tornata visibile). */
+  snapUntil: number;
+  selectedCardId: number | null;
+  hoveredCardId: number | null;
+  /** Scelta del destinatario sulle etichette degli avversari: chi si può scegliere, chi è scelto, e il clic. */
+  targetPick: { ids: string[]; to: string | null; choose: (id: string) => void } | null;
+  /** Le posizioni del tavolo in pixel: ricalcolate solo al ridimensionamento della finestra. */
+  board: Board;
+  /** Ordine della mia mano: per animale o nell'ordine in cui sono arrivate. */
+  handSort: 'animal' | 'arrival';
+  /** Scritta che "esplode" al centro (dichiarazione, esito). */
+  pop: Pop | null;
+  /** Lampo dello sfondo del colore dell'esito. */
+  flash: { at: number; color: 'good' | 'bad' } | null;
+  regoleOpen: boolean;
+  toasts: Toast[];
+  chat: ChatMessage[];
+  unread: number;
+  /** La scheda Chat è aperta e visibile. */
+  chatVisible: boolean;
+  /** Fumetti delle reazioni sopra i badge, per giocatore. */
+  bubbles: Record<string, Bubble>;
+  settingsOpen: boolean;
+}
+
+interface Actions {
+  setView: (v: ClientView | null) => void;
+  toast: (text: string, kind?: ToastKind) => void;
+  dismissToast: (id: number) => void;
+  select: (id: number | null) => void;
+  hover: (id: number | null) => void;
+  setChatHistory: (m: ChatMessage[]) => void;
+  addChat: (m: ChatMessage) => void;
+  setChatVisible: (v: boolean) => void;
+}
+
+let toastSeq = 0;
+let bubbleSeq = 0;
+const bubbleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export const useGame = create<State & Actions>((set, get) => ({
+  assetsReady: false,
+  progress: 0,
+  connected: false,
+  resuming: false,
+  session: null,
+  view: null,
+  busy: false,
+  deal: null,
+  reveal: null,
+  move: null,
+  over: null,
+  overPending: false,
+  shakeAt: 0,
+  snapUntil: 0,
+  selectedCardId: null,
+  hoveredCardId: null,
+  targetPick: null,
+  board: computeBoard(typeof window === 'undefined' ? 1366 : window.innerWidth, typeof window === 'undefined' ? 768 : window.innerHeight),
+  handSort: 'animal',
+  pop: null,
+  flash: null,
+  regoleOpen: false,
+  toasts: [],
+  chat: [],
+  unread: 0,
+  chatVisible: false,
+  bubbles: {},
+  settingsOpen: false,
+
+  setView: (view) => {
+    const prev = get().view;
+    const patch: Partial<State> = { view };
+    // La carta selezionata non è più in mano, o non è più il mio turno: deseleziona.
+    const sel = get().selectedCardId;
+    if (sel !== null && (!view?.myHand.some((c) => c.id === sel) || !isMyOfferTurn(view))) patch.selectedCardId = null;
+    if (!view || view.phase === 'lobby' || (prev && prev.roomCode !== view.roomCode)) {
+      Object.assign(patch, { deal: null, reveal: null, move: null, over: null, busy: false } satisfies Partial<State>);
+    }
+    if (!view || (prev && prev.roomCode !== view.roomCode)) Object.assign(patch, { chat: [], unread: 0, bubbles: {} });
+    set(patch);
+  },
+
+  toast: (text, kind = 'info') => {
+    const id = ++toastSeq;
+    set({ toasts: [...get().toasts.slice(-2), { id, text, kind }] });
+    setTimeout(() => get().dismissToast(id), kind === 'error' ? 4500 : 3400);
+  },
+  dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  select: (id) => set({ selectedCardId: id }),
+  hover: (id) => {
+    if (get().hoveredCardId !== id) set({ hoveredCardId: id });
+  },
+
+  setChatHistory: (chat) => set({ chat, unread: 0 }),
+  addChat: (m) => {
+    const s = get();
+    const mine = m.playerId !== null && m.playerId === s.view?.meId;
+    const patch: Partial<State> = { chat: [...s.chat, m].slice(-100) };
+    if (!mine && m.kind === 'player' && !s.chatVisible) patch.unread = s.unread + 1;
+    if (m.reaction && m.playerId) {
+      const pid = m.playerId;
+      patch.bubbles = { ...s.bubbles, [pid]: { id: ++bubbleSeq, text: m.text, reaction: m.reaction } };
+      clearTimeout(bubbleTimers.get(pid));
+      bubbleTimers.set(
+        pid,
+        setTimeout(() => {
+          const rest = { ...get().bubbles };
+          delete rest[pid];
+          set({ bubbles: rest });
+        }, 2000),
+      );
+    }
+    set(patch);
+  },
+  setChatVisible: (chatVisible) => set(chatVisible ? { chatVisible, unread: 0 } : { chatVisible }),
+}));
+
+export function isMyOfferTurn(view: ClientView | null): boolean {
+  return !!view && view.phase === 'playing' && view.game?.turnPhase === 'offer' && view.game.activePlayerId === view.meId;
+}
+
+export function isMyResponse(view: ClientView | null): boolean {
+  const t = view?.game?.transit;
+  return !!view && view.phase === 'playing' && !!t && t.toId === view.meId;
+}
+
+/** L'interfaccia è libera: nessuna animazione in coda. */
+export function useIdle(): boolean {
+  return useGame((s) => !s.busy);
+}
+
+export function playerName(view: ClientView | null, id: string | null | undefined): string {
+  if (!view || !id) return '?';
+  return view.players.find((p) => p.id === id)?.name ?? '?';
+}
+
+/** La mano ordinata per animale (gli id sono raggruppati per animale), o come è arrivata. */
+export function sortHand(cards: Card[]): Card[] {
+  return useGame.getState().handSort === 'arrival' ? cards.slice() : cards.slice().sort((a, b) => a.id - b.id);
+}
+
+let popSeq = 0;
+/** Fa "esplodere" una scritta al centro del tavolo. */
+export function showPop(text: string, tone: Pop['tone'], animal?: Animal, extra: Pick<Pop, 'sticky' | 'anim'> = {}): void {
+  useGame.setState({ pop: { id: ++popSeq, text, tone, animal, ...extra } });
+}
+
+// solo in sviluppo: i test Playwright leggono stato e posizioni della mano
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  void import('./scene/board.ts').then((b) => {
+    (window as unknown as Record<string, unknown>).__piattole = { useGame, handPoses: b.handPoses };
+  });
+}

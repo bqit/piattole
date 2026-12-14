@@ -1,0 +1,835 @@
+/**
+ * L'interfaccia in partita. Tutto ha un posto fisso, calcolato da scene/board.ts solo al
+ * ridimensionamento: la sidebar a sinistra, gli avversari in fila in alto, la barra a scelta
+ * sopra la mano e la barra azioni sotto. Le barre non si spostano mai: cambia solo cosa c'è dentro.
+ */
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  ANIMALS,
+  ANIMAL_COLORS,
+  ANIMAL_NAMES,
+  claimPhrase,
+  loseCountFor,
+  setAsideCountFor,
+  warnCountFor,
+  type Animal,
+  type ClientView,
+  type PublicPlayer,
+} from '@piattole/shared';
+import { iconUrl } from '../assets.ts';
+import { sfx, unlockAudio, useAudioRunning } from '../audio/sfx.ts';
+import { api } from '../net/socket.ts';
+import { handPoses, opponentSlots, type Rect } from '../scene/board.ts';
+import { reduced, useSettings } from '../settings.ts';
+import { isMyOfferTurn, playerName, sortHand, useGame, useIdle } from '../store.ts';
+import { ChatDock } from './ChatDock.tsx';
+import { animalFromKey, seatColor, useKeys } from './common.tsx';
+import { useStatus } from './Hud.tsx';
+
+const px = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
+
+function countTone(n: number, warn: number): string {
+  if (n >= warn) return 'is-danger';
+  if (n >= warn - 1 && n > 0) return 'is-warm';
+  return '';
+}
+
+function countAnimals(p: PublicPlayer): Record<Animal, number> {
+  const out = Object.fromEntries(ANIMALS.map((a) => [a, 0])) as Record<Animal, number>;
+  for (const c of p.penalties) out[c.animal]++;
+  return out;
+}
+
+/** Quadratino col colore e l'iniziale del giocatore. */
+function Avatar({ p, me }: { p: PublicPlayer; me?: boolean }) {
+  return (
+    <span className="avatar" style={{ background: seatColor(p.color) }} title={me ? 'Tu' : p.name} aria-hidden>
+      {(me ? 'Tu' : p.name).slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+// ---------- sidebar ----------
+function TurnBlock({ view }: { view: ClientView }) {
+  const status = useStatus();
+  const g = view.game!;
+  const t = g.transit;
+  const mine = status.tone === 'mine';
+  const who = t ? t.toId : g.activePlayerId;
+  const title = view.phase === 'over' ? 'Fine partita' : mine ? 'Tocca a te' : `Turno di ${playerName(view, who)}`;
+  return (
+    <section className={`blk turn ${mine ? 'is-mine' : ''}`} aria-labelledby="turn-title">
+      <h2 id="turn-title" className="blk-head">
+        {title}
+      </h2>
+      <p className="blk-body turn-sub" role="status" aria-live="polite">
+        {status.text}
+      </p>
+    </section>
+  );
+}
+
+function ClaimBlock({ view }: { view: ClientView }) {
+  const t = view.game?.transit ?? null;
+  const reveal = useGame((s) => s.reveal);
+  const claim = t?.claim ?? reveal?.claim ?? null;
+  const seen = t ? t.seenBy.map((id) => view.players.find((p) => p.id === id)).filter((p): p is PublicPlayer => !!p) : [];
+  return (
+    <section className="blk claim" aria-labelledby="claim-title">
+      <h2 id="claim-title" className="blk-head small">
+        Dichiarazione
+      </h2>
+      {claim ? (
+        <div className="blk-body claim-body">
+          <span className="claim-icon">
+            <img src={iconUrl(claim)} alt="" width={48} height={48} />
+          </span>
+          <p className="claim-text">{claimPhrase(claim).toUpperCase()}</p>
+          {seen.length > 0 && (
+            <p className="chain" aria-label={`L'hanno vista: ${seen.map((p) => (p.id === view.meId ? 'tu' : p.name)).join(', ')}`}>
+              <span className="chain-label">Vista da</span>
+              {seen.map((p) => (
+                <Avatar key={p.id} p={p} me={p.id === view.meId} />
+              ))}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="blk-body claim-empty">Nessuna carta in gioco.</p>
+      )}
+    </section>
+  );
+}
+
+function PenaltyBlock({ view }: { view: ClientView }) {
+  const me = view.players.find((p) => p.id === view.meId);
+  const reveal = useGame((s) => s.reveal);
+  if (!me) return null;
+  const lose = view.game?.loseCount ?? loseCountFor(view.players.length);
+  const warn = lose - 1;
+  const counts = countAnimals(me);
+  // durante la rivelazione la carta che sto per prendere non è ancora arrivata
+  if (reveal?.active && reveal.takerId === me.id) counts[reveal.card.animal] = Math.max(0, counts[reveal.card.animal] - 1);
+  return <PenaltyGrid counts={counts} lose={lose} warn={warn} />;
+}
+
+function PenaltyGrid({ counts, lose, warn }: { counts: Record<Animal, number>; lose: number; warn: number }) {
+  // un piccolo tick quando il mio contatore sale
+  const total = ANIMALS.reduce((n, a) => n + counts[a], 0);
+  const prev = useRef(total);
+  useEffect(() => {
+    if (total > prev.current) sfx('counter_tick');
+    prev.current = total;
+  }, [total]);
+  return (
+    <section className="blk pens" aria-labelledby="pens-title">
+      <h2 id="pens-title" className="blk-head small">
+        Le tue carte davanti
+      </h2>
+      <ul className="blk-body pen-grid">
+        {ANIMALS.map((a) => (
+          <li key={a} className={`pen ${countTone(counts[a], warn)}`} data-pen={a}>
+            <img src={iconUrl(a)} alt="" width={32} height={32} />
+            <span className="pen-n" key={counts[a]}>
+              {counts[a]}
+              <small>/{lose}</small>
+            </span>
+            <span className="sr-only">{ANIMAL_NAMES[a]}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function InfoBlock({ view }: { view: ClientView }) {
+  const n = view.players.length;
+  return (
+    <section className="blk info" aria-label="Partita">
+      <dl className="blk-body info-grid">
+        <div>
+          <dt>Giocatori</dt>
+          <dd>{n}</dd>
+        </div>
+        <div>
+          <dt>In mano</dt>
+          <dd>{view.myHand.length}</dd>
+        </div>
+        <div>
+          <dt>Da parte</dt>
+          <dd>{view.game?.removedCount ?? setAsideCountFor(n)}</dd>
+        </div>
+        <div>
+          <dt>Stanza</dt>
+          <dd translate="no">{view.roomCode}</dd>
+        </div>
+        {view.gamesPlayed > 0 && (
+          <div>
+            <dt>Vinte</dt>
+            <dd>{view.players.find((p) => p.id === view.meId)?.wins ?? 0} su {view.gamesPlayed}</dd>
+          </div>
+        )}
+      </dl>
+      <LeaveButton view={view} />
+    </section>
+  );
+}
+
+function LeaveButton({ view }: { view: ClientView }) {
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (!confirm) return;
+    const t = setTimeout(() => setConfirm(false), 4000);
+    return () => clearTimeout(t);
+  }, [confirm]);
+  return (
+    <button
+      type="button"
+      className={`btn tiny ${confirm ? 'red' : 'slate'}`}
+      onClick={() => {
+        if (view.phase === 'playing' && !confirm) return setConfirm(true);
+        sfx('click');
+        void api.leave();
+      }}
+    >
+      {confirm ? 'Sicuro? Perdi' : 'Esci'}
+    </button>
+  );
+}
+
+function Sidebar({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  return (
+    <aside className={`sidebar ${board.compact ? 'is-compact' : ''}`} style={{ width: board.sidebar.w, '--side-w': `${board.sidebar.w}px` } as CSSProperties} aria-label="La tua partita">
+      <TurnBlock view={view} />
+      <ClaimBlock view={view} />
+      <PenaltyBlock view={view} />
+      <InfoBlock view={view} />
+      <div className="side-buttons">
+        <button
+          type="button"
+          className="btn big red"
+          onClick={() => {
+            sfx('ui_open');
+            useGame.setState({ regoleOpen: true });
+          }}
+        >
+          Regole
+        </button>
+        <button
+          type="button"
+          className="btn big orange"
+          onClick={() => {
+            sfx('ui_open');
+            useGame.setState({ settingsOpen: true });
+          }}
+        >
+          Opzioni
+        </button>
+        <MusicButton />
+      </div>
+      <ChatDock />
+    </aside>
+  );
+}
+
+// ---------- avversari ----------
+function Opponents({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const deal = useGame((s) => !!s.deal);
+  const reveal = useGame((s) => s.reveal);
+  const others = view.players.filter((p) => p.id !== view.meId);
+  const slots = opponentSlots(board, others.length);
+  const g = view.game!;
+  const t = g.transit;
+  const deciding = t ? t.toId : view.phase === 'playing' ? g.activePlayerId : null;
+  const warn = (view.game?.loseCount ?? warnCountFor(view.players.length) + 1) - 1;
+  const narrow = slots[0] ? slots[0].w < 150 : false;
+  const pick = useGame((s) => s.targetPick);
+  // finché non ha scelto a chi darla, le etichette chiudono la tendina e scendono sopra la barra di scelta
+  const open = !!pick;
+  const pickIds = pick ? others.filter((p) => pick.ids.includes(p.id)).map((p) => p.id) : [];
+  // etichette larghe quanto serve per il nome intero e il riepilogo delle carte raccolte
+  const PICK_H = 78;
+  const pickW = (id: string): number => {
+    const p = others.find((x) => x.id === id)!;
+    const kinds = new Set(p.penalties.map((c) => c.animal)).size;
+    return Math.round(Math.max(120, p.name.length * 13 + 36, kinds * 46 + 24));
+  };
+  const widths = pickIds.map(pickW);
+  const totalW = widths.reduce((a, b) => a + b, 0) + 12 * Math.max(0, pickIds.length - 1);
+  const px0 = Math.max(board.play.x + 8, board.choice.x + board.choice.w / 2 - totalW / 2);
+  const pickRect = (id: string): Rect => {
+    const k = pickIds.indexOf(id);
+    const x = px0 + widths.slice(0, k).reduce((a, b) => a + b + 12, 0);
+    return { x: Math.round(x), y: board.choice.y - PICK_H - 12, w: widths[k]!, h: PICK_H };
+  };
+  return (
+    <ul className={`opps ${narrow ? 'is-narrow' : ''} ${open ? 'is-picking' : ''}`} aria-label="Avversari">
+      {others.map((p, i) => {
+        const counts = countAnimals(p);
+        // finché la carta non è arrivata, non la mostro: altrimenti l'esito si vede prima del giro
+        if (reveal?.active && reveal.takerId === p.id) counts[reveal.card.animal] = Math.max(0, counts[reveal.card.animal] - 1);
+        const shown = ANIMALS.filter((a) => counts[a] > 0);
+        const active = deciding === p.id && !deal && !reveal;
+        // la carta che sto per giudicare arriva da qui
+        const sender = !!t && !reveal && t.toId === view.meId && t.fromId === p.id;
+        const pickable = !!pick && pick.ids.includes(p.id);
+        const lifted = open && pickable;
+        const chosen = !!pick && pick.to === p.id;
+        const head = (
+          <>
+            <span className="opp-name">{p.name}</span>
+            {view.gamesPlayed > 0 && <span className="wins-badge" title={`${p.wins} vinte`}>{p.wins}</span>}
+            {!p.connected && <span className="opp-away">via</span>}
+          </>
+        );
+        return (
+          <li
+            key={p.id}
+            className={`opp ${active ? 'is-active' : ''} ${p.connected ? '' : 'is-away'} ${lifted ? 'is-lifted' : ''} ${pickable ? 'is-pickable' : ''} ${chosen ? 'is-chosen' : ''} ${sender ? 'is-sender' : ''}`}
+            style={{ ...px(lifted ? pickRect(p.id) : slots[i]!), '--seat': seatColor(p.color) } as CSSProperties}
+          >
+            {lifted ? (
+              /* scelta del destinatario: tutta l'etichetta è il pulsante, con le carte che ha davanti sopra il nome */
+              <button
+                type="button"
+                className="opp-pick"
+                aria-pressed={chosen}
+                aria-label={`Dalla a ${p.name}`}
+                onClick={() => {
+                  sfx('target_select');
+                  pick!.choose(p.id);
+                }}
+              >
+                <span className="opp-pick-pens">
+                  {shown.length === 0 ? (
+                    <span className="opp-none">nessuna carta</span>
+                  ) : (
+                    shown.map((a) => (
+                      <span key={a} className={`opp-pen ${countTone(counts[a], warn)}`} title={ANIMAL_NAMES[a]}>
+                        <img src={iconUrl(a)} alt={ANIMAL_NAMES[a]} width={20} height={20} />
+                        <b>{counts[a]}</b>
+                      </span>
+                    ))
+                  )}
+                </span>
+                <span className="opp-pick-name" style={{ background: seatColor(p.color) }}>
+                  {p.name}
+                </span>
+              </button>
+            ) : (
+              <>
+                {pickable ? (
+                  <button
+                    type="button"
+                    className="opp-head"
+                    style={{ background: seatColor(p.color) }}
+                    aria-pressed={chosen}
+                    title={`Dalla a ${p.name}`}
+                    onClick={() => {
+                      sfx('target_select');
+                      pick!.choose(p.id);
+                    }}
+                  >
+                    {head}
+                  </button>
+                ) : (
+                  <div className="opp-head" style={{ background: seatColor(p.color) }}>
+                    {head}
+                  </div>
+                )}
+                <div className="opp-body">
+                  <span className="opp-stack" aria-label={`${p.handCount} carte in mano`}>
+                    <span className="mini-back" />
+                    <span className="mini-back" />
+                    <span className="opp-count">{p.handCount}</span>
+                  </span>
+                  <ul className="opp-pens" aria-label="Carte davanti">
+                    {shown.length === 0 ? (
+                      <li className="opp-none">nessuna</li>
+                    ) : (
+                      shown.map((a) => (
+                        <li key={a} className={`opp-pen ${countTone(counts[a], warn)}`} title={ANIMAL_NAMES[a]}>
+                          <img src={iconUrl(a)} alt={ANIMAL_NAMES[a]} width={20} height={20} />
+                          <b key={counts[a]}>{counts[a]}</b>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+              </>
+            )}
+            {active && <span className="opp-flag">{t ? 'decide' : 'sceglie'}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// ---------- scritte che esplodono al centro ----------
+function CenterPop() {
+  const pop = useGame((s) => s.pop);
+  const board = useGame((s) => s.board);
+  const over = useGame((s) => s.view?.phase === 'over');
+  useEffect(() => {
+    if (!pop || pop.sticky) return;
+    const t = setTimeout(() => useGame.setState((s) => (s.pop?.id === pop.id ? { pop: null } : {})), reduced() ? 1400 : 1900);
+    return () => clearTimeout(t);
+  }, [pop]);
+  if (!pop || over) return null;
+  // a sinistra della carta al centro: la scritta non copre mai la carta che si gira
+  const cardHalf = Math.round(board.centerCardW * 1.15 * 0.55);
+  const right = board.center.x - cardHalf - 18;
+  const room = right - board.play.x - 24;
+  return (
+    <p
+      key={pop.id}
+      className={`pop pop-${pop.tone} pop-anim-${pop.anim ?? 'pop'}`}
+      style={{ left: right, top: board.center.y, maxWidth: room, ...(pop.animal ? { '--pop-color': ANIMAL_COLORS[pop.animal] } : {}) } as CSSProperties}
+      aria-live="polite"
+    >
+      {pop.animal && <img className="pop-icon" src={iconUrl(pop.animal)} alt="" width={64} height={64} />}
+      <span className="pop-text">{pop.text}</span>
+    </p>
+  );
+}
+
+/** "Tocca a te", al centro del tavolo quando è il mio turno di offrire e non c'è nessuna carta in gioco. */
+function TurnBanner({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const idle = useIdle();
+  const pop = useGame((s) => s.pop);
+  const picked = useGame((s) => s.selectedCardId !== null);
+  const show = isMyOfferTurn(view) && idle && !view.game?.transit && !pop && !picked;
+  if (!show) return null;
+  return (
+    <p className="turn-banner" style={{ left: board.center.x, top: board.center.y }} aria-hidden="true">
+      Tocca a te
+      <small>Scegli una carta da rifilare</small>
+    </p>
+  );
+}
+
+// ---------- barra a scelta e barra azioni ----------
+interface Choice {
+  players: PublicPlayer[];
+  to: string | null;
+  setTo: (id: string) => void;
+  claim: Animal | null;
+  setClaim: (a: Animal) => void;
+  hint: string;
+  /** Il pulsante che conferma (Offri / Passala): sta dentro la barra, accanto agli animali. */
+  action?: ReactNode;
+}
+
+function ChoiceBar({ c }: { c: Choice | null }) {
+  const board = useGame((s) => s.board);
+  return (
+    <div className={`choice ${c ? 'is-open' : ''}`} style={px(board.choice)} aria-hidden={!c}>
+      {c && (
+        <>
+          <div className="choice-group" role="radiogroup" aria-label="Cosa dici">
+            <span className="choice-label">Dici</span>
+            {ANIMALS.map((a, i) => (
+              <button
+                key={a}
+                type="button"
+                role="radio"
+                aria-checked={c.claim === a}
+                className="chip chip-animal"
+                title={`${ANIMAL_NAMES[a]} (tasto ${i + 1})`}
+                onClick={() => {
+                  sfx('click');
+                  c.setClaim(a);
+                }}
+              >
+                <img src={iconUrl(a)} alt={ANIMAL_NAMES[a]} width={32} height={32} />
+              </button>
+            ))}
+          </div>
+          {c.action && <div className="choice-act">{c.action}</div>}
+          <p className="choice-hint" aria-live="polite">
+            {c.hint}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Act({ tone, children, onClick, disabled, why, keyHint }: { tone: string; children: ReactNode; onClick: () => void; disabled?: boolean; why?: string; keyHint?: string }) {
+  return (
+    <span className="act-wrap" data-why={disabled && why ? why : undefined}>
+      <button
+        type="button"
+        className={`btn big ${tone}`}
+        disabled={disabled}
+        title={disabled && why ? why : keyHint}
+        aria-describedby={disabled && why ? undefined : undefined}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+      {disabled && why && <span className="sr-only">{why}</span>}
+    </span>
+  );
+}
+
+/** Ordina per animale o nell'ordine d'arrivo. */
+function SortButton() {
+  const sort = useGame((s) => s.handSort);
+  return (
+    <Act
+      tone="orange"
+      onClick={() => {
+        sfx('click');
+        useGame.setState({ handSort: sort === 'animal' ? 'arrival' : 'animal' });
+      }}
+    >
+      {sort === 'animal' ? 'Ordina: per animale' : 'Ordina: come arrivano'}
+    </Act>
+  );
+}
+
+function Controls({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const selectedId = useGame((s) => s.selectedCardId);
+  const select = useGame((s) => s.select);
+  const idle = useIdle();
+  const [to, setTo] = useState<string | null>(null);
+  const [claim, setClaim] = useState<Animal | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const g = view.game!;
+  const t = g.transit;
+  const others = view.players.filter((p) => p.id !== view.meId);
+  const offering = isMyOfferTurn(view) && idle;
+  const responding = !!t && view.phase === 'playing' && t.toId === view.meId && idle;
+  const passing = responding && t.peeked && !!t.card;
+  const card = offering ? (view.myHand.find((c) => c.id === selectedId) ?? null) : null;
+  const targets = passing ? others.filter((p) => !t.seenBy.includes(p.id)) : others;
+
+  // nuova situazione: si riparte da capo, con le scelte ovvie già fatte
+  const serial = t?.serial;
+  const peeked = t?.peeked;
+  useEffect(() => {
+    setClaim(passing ? (t?.claim ?? null) : null);
+    setTo(targets.length === 1 ? targets[0]!.id : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serial, peeked, offering, passing, targets.length]);
+
+  const act = async (fn: () => Promise<{ ok: boolean }>, after?: () => void) => {
+    if (sending) return;
+    setSending(true);
+    sfx('confirm');
+    const r = await fn();
+    setSending(false);
+    if (r.ok) after?.();
+  };
+
+  const offer = () =>
+    card && to && claim
+      ? act(
+          () => api.offer(card.id, to, claim),
+          () => select(null),
+        )
+      : undefined;
+  const pass = () => (to && claim ? act(() => api.pass(to, claim)) : undefined);
+
+  const passReason = !g.passAllowed ? 'In due non si passa.' : t && !t.canPass ? 'L’hanno già vista tutti: non si passa più.' : null;
+
+  useKeys((e) => {
+    const a = animalFromKey(e.key);
+    if (a && (offering || passing)) {
+      setClaim(a);
+      sfx('click');
+      return;
+    }
+    if (e.key === 'Enter' && (offering || passing)) {
+      e.preventDefault();
+      void (passing ? pass() : offer());
+      return;
+    }
+    if (e.key === 'Escape' && offering) {
+      select(null);
+      return;
+    }
+    if (offering && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const hand = sortHand(view.myHand);
+      if (!hand.length) return;
+      const i = hand.findIndex((c) => c.id === selectedId);
+      const step = e.key === 'ArrowRight' ? 1 : -1;
+      const next = i < 0 ? (step > 0 ? 0 : hand.length - 1) : (i + step + hand.length) % hand.length;
+      e.preventDefault();
+      sfx('hover');
+      select(hand[next]!.id);
+      return;
+    }
+    if (responding && !passing) {
+      const k = e.key.toLowerCase();
+      if (k === 'v') void act(() => api.challenge('true'));
+      else if (k === 'f') void act(() => api.challenge('false'));
+      else if (k === 'p' && !passReason) void act(() => api.peek());
+    }
+  }, offering || responding);
+
+  // il destinatario si sceglie cliccando le etichette degli avversari (vedi Opponents)
+  const pickIds = offering && card ? others.map((p) => p.id) : passing ? targets.map((p) => p.id) : null;
+  const pickKey = pickIds ? pickIds.join(',') : '';
+  useEffect(() => {
+    if (!pickIds || pickIds.length < 2) {
+      useGame.setState({ targetPick: null });
+      return;
+    }
+    useGame.setState({ targetPick: { ids: pickIds, to, choose: setTo } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickKey, to]);
+  useEffect(() => () => useGame.setState({ targetPick: null }), []);
+
+  let choice: Choice | null = null;
+  if (offering && card) {
+    choice = {
+      players: others,
+      to,
+      setTo,
+      claim,
+      setClaim,
+      hint: !to ? 'Clicca su un avversario qui sopra per scegliere a chi darla.' : !claim ? 'Scegli cosa dire.' : claim === card.animal ? 'Dici la verità.' : 'Stai bluffando.',
+    };
+  } else if (passing) {
+    choice = {
+      players: targets,
+      to,
+      setTo,
+      claim,
+      setClaim,
+      hint: `${claimPhrase(t.card!.animal)}. ${!to ? 'A chi la passi? Clicca un avversario qui sopra.' : !claim ? 'Cosa dici?' : `La passi a ${playerName(view, to)}.`}`,
+    };
+  }
+
+  const offerBtn = (
+    <Act tone="blue" onClick={() => void offer()} disabled={!card || !to || !claim || sending} why={!card ? 'Prima scegli una carta.' : !to ? 'Scegli a chi darla.' : 'Scegli cosa dire.'} keyHint="Invio">
+      {to && card && claim ? `Offri a ${playerName(view, to)}` : 'Offri'}
+    </Act>
+  );
+  const passBtn = (
+    <Act tone="blue" onClick={() => void pass()} disabled={!to || !claim || sending} why={!to ? 'Scegli a chi passarla.' : 'Scegli cosa dire.'} keyHint="Invio">
+      Passala
+    </Act>
+  );
+  if (choice) choice.action = passing ? passBtn : offerBtn;
+
+  // la barra in basso tiene solo l'ordinamento
+  const actions: ReactNode = (
+    <>
+      <SortButton />
+    </>
+  );
+  const answering = responding && !passing;
+
+  return (
+    <>
+      <ChoiceBar c={choice} />
+      {/* la risposta sta vicino alla carta in gioco, dove c'è la barra di scelta */}
+      {answering && (
+        <p
+          className="from-note"
+          style={{ left: board.center.x, top: board.center.y + (board.centerCardW * 1.15 * 88) / 63 / 2 + 6, '--seat': seatColor(view.players.find((p) => p.id === t.fromId)?.color ?? 0) } as CSSProperties}
+        >
+          da <b>{playerName(view, t.fromId)}</b>
+        </p>
+      )}
+      {answering && (
+        <div className="choice is-open respond" style={px(board.choice)} role="group" aria-label="Rispondi">
+          <div className="choice-act">
+            <Act tone="blue" onClick={() => void act(() => api.challenge('true'))} disabled={sending} keyHint="Tasto V">
+              È vero
+            </Act>
+            <Act tone="red" onClick={() => void act(() => api.challenge('false'))} disabled={sending} keyHint="Tasto F">
+              Non è vero
+            </Act>
+            <Act tone="orange" onClick={() => void act(() => api.peek())} disabled={sending || !!passReason} why={passReason ?? undefined} keyHint="Tasto P">
+              Passa
+            </Act>
+          </div>
+        </div>
+      )}
+      <div className="actions" style={px(board.actions)} role="group" aria-label="Azioni">
+        {actions}
+      </div>
+    </>
+  );
+}
+
+/** Tenendo il mouse su una carta per un secondo: icona e nome dell'animale, sopra la carta. */
+function CardTip({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const hovered = useGame((s) => s.hoveredCardId);
+  const selected = useGame((s) => s.selectedCardId);
+  const deal = useGame((s) => !!s.deal);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    setShown(null);
+    if (hovered === null) return;
+    const t = setTimeout(() => setShown(hovered), 1000);
+    return () => clearTimeout(t);
+  }, [hovered]);
+  if (deal || shown === null || shown !== hovered) return null;
+  const hand = sortHand(view.myHand);
+  const i = hand.findIndex((c) => c.id === shown);
+  if (i < 0) return null;
+  const card = hand[i]!;
+  const pose = handPoses(board, hand.length, hand.findIndex((c) => c.id === selected), i)[i]!;
+  const top = pose.y - pose.lift - (board.hand.cardW * 88) / 63 / 2 - 10;
+  return (
+    <p className="card-tip" style={{ left: pose.x, top, '--pop-color': ANIMAL_COLORS[card.animal] } as CSSProperties} role="tooltip">
+      <img src={iconUrl(card.animal)} alt="" width={28} height={28} />
+      {ANIMAL_NAMES[card.animal]}
+    </p>
+  );
+}
+
+function HandCount({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const deal = useGame((s) => !!s.deal);
+  if (deal || view.myHand.length === 0) return null;
+  const x = (board.hand.x0 + board.hand.x1) / 2;
+  return (
+    <p className="hand-count" style={{ left: x, top: board.hand.y + board.hand.cardH / 2 + 4 }}>
+      <b>{view.myHand.length}</b>
+      <span className="sr-only"> carte in mano</span>
+    </p>
+  );
+}
+
+function AsideCount({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const n = view.game?.removedCount ?? 0;
+  if (!n) return null;
+  const h = (board.deck.cardW * 88) / 63;
+  return (
+    <p className="aside-count" style={{ left: board.aside.x, top: board.aside.y + h / 2 + 6 }}>
+      Da parte <b>{n}</b>
+    </p>
+  );
+}
+
+/** Scossa di tutta l'interfaccia insieme al tavolo. */
+function useShake(): boolean {
+  const shakeAt = useGame((s) => s.shakeAt);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!shakeAt || reduced()) return;
+    setOn(true);
+    const t = setTimeout(() => setOn(false), 420);
+    return () => clearTimeout(t);
+  }, [shakeAt]);
+  return on;
+}
+
+export function GameUI() {
+  const view = useGame((s) => s.view);
+  const shaking = useShake();
+  if (!view?.game) return null;
+  return (
+    <div className={`hud ${shaking ? 'is-shaking' : ''}`}>
+      <h1 className="sr-only">Piattole, partita in corso</h1>
+      <Sidebar view={view} />
+      <Opponents view={view} />
+      <CenterPop />
+      <TurnBanner view={view} />
+      <Controls view={view} />
+      <HandCount view={view} />
+      <CardTip view={view} />
+      <AsideCount view={view} />
+      <AudioNotice />
+    </div>
+  );
+}
+
+function MusicButton() {
+  const music = useSettings((s) => s.music);
+  return (
+    <button
+      type="button"
+      className="btn music-toggle"
+      aria-pressed={music}
+      onClick={() => {
+        sfx(music ? 'ui_toggle_off' : 'ui_toggle_on');
+        useSettings.getState().set({ music: !music });
+      }}
+    >
+      Musica: {music ? 'on' : 'off'}
+    </button>
+  );
+}
+
+/** Se il browser tiene l'audio bloccato, un avviso piccolo in alto: un clic qualsiasi lo sblocca. */
+function AudioNotice() {
+  const running = useAudioRunning();
+  const muted = useSettings((s) => s.muted);
+  if (running || muted) return null;
+  return (
+    <button type="button" className="audio-notice" onClick={() => unlockAudio()}>
+      Clicca per attivare l'audio
+    </button>
+  );
+}
+
+// ---------- regole ----------
+export function RulesDialog() {
+  const open = useGame((s) => s.regoleOpen);
+  const players = useGame((s) => s.view?.players.length ?? 4);
+  const [el, setEl] = useState<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    if (!open && el.open) el.close();
+  }, [open, el]);
+  const close = () => {
+    if (useGame.getState().regoleOpen) sfx('ui_close');
+    useGame.setState({ regoleOpen: false });
+  };
+  return (
+    <dialog
+      ref={setEl}
+      className="dialog rules"
+      aria-labelledby="rules-title"
+      onClose={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="crt" aria-hidden="true" />
+      <header className="dialog-head">
+        <h2 id="rules-title" className="d-title">
+          Regole
+        </h2>
+        <button type="button" className="btn tiny slate" onClick={close}>
+          Chiudi
+        </button>
+      </header>
+      <div className="dialog-scroll">
+      <div className="rules-body">
+        <p>Il mazzo ha 64 carte: otto bestiacce, otto carte ciascuna. Si distribuisce tutto, qualche carta resta da parte coperta.</p>
+        <ol>
+          <li>Quando tocca a te, scegli una carta della tua mano e la dai coperta a un altro giocatore, dicendo che animale è. Puoi dire la verità o bluffare.</li>
+          <li>
+            Chi la riceve risponde: <b>È vero</b> o <b>Non è vero</b>. Se indovina, la carta la prende chi l’ha data. Se sbaglia, la tiene lui.
+          </li>
+          <li>
+            Oppure <b>Passa</b>: guarda la carta e la gira a qualcuno che non l’ha ancora vista, dicendo di nuovo che animale è. In due non si passa, e quando
+            l’hanno vista tutti non si passa più.
+          </li>
+          <li>Le carte prese restano scoperte davanti a te. Chi prende una carta comincia il turno dopo.</li>
+        </ol>
+        <p>
+          Perde chi ha davanti <b>{loseCountFor(players)}</b> carte dello stesso animale, o chi deve dare una carta e non ne ha più.
+        </p>
+      </div>
+      </div>
+    </dialog>
+  );
+}

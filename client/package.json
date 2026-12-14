@@ -1,0 +1,32 @@
+{
+  "name": "@piattole/client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@fontsource/jersey-10": "^5.3.1",
+    "@fontsource/pixelify-sans": "^5.3.1",
+    "@piattole/shared": "1.0.0",
+    "@react-three/fiber": "^9.8.2",
+    "gsap": "^3.15.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0",
+    "zzfx": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.2"
+  }
+}

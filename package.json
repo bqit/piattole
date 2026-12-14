@@ -1,0 +1,30 @@
+{
+  "name": "piattole",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run typecheck -w shared && npm run build -w server && npm run build -w client",
+    "test": "vitest run",
+    "start": "npm run start -w server",
+    "bots": "node scripts/bots.mjs",
+    "screens": "node scripts/screens.mjs",
+    "screens:v5": "node scripts/screens-v5.mjs",
+    "generate:audio": "node --experimental-strip-types scripts/generate-audio.ts",
+    "sfx": "node --experimental-strip-types scripts/generate-audio.ts",
+    "screens:v6": "node scripts/screens-v6.mjs",
+    "screens:v7": "node scripts/screens-v7.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,63 @@
+import { loseCountFor, passAllowedFor, DEFAULT_RULES, type ClientView, type PublicPlayer } from '@piattole/shared';
+import { canPass } from './game/engine.ts';
+import { nameOf, type Room } from './room.ts';
+
+/**
+ * Costruisce la vista di un singolo giocatore.
+ * Contiene solo ciò che quel giocatore può sapere: la sua mano, i conteggi degli altri,
+ * e la carta in viaggio solo se l'ha già vista.
+ */
+export function buildView(room: Room, playerId: string): ClientView {
+  const g = room.game;
+  const players: PublicPlayer[] = room.players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    connected: p.connected,
+    isHost: p.id === room.hostId,
+    ready: p.ready || p.id === room.hostId,
+    color: p.color,
+    handCount: g?.hands[p.id]?.length ?? 0,
+    penalties: g?.penalties[p.id]?.map((c) => ({ ...c })) ?? [],
+    isBot: p.isBot ?? false,
+    wins: p.wins ?? 0,
+  }));
+
+  let game: ClientView['game'] = null;
+  if (g) {
+    const t = g.transit;
+    game = {
+      turnPhase: g.turnPhase === 'respond' ? 'respond' : 'offer',
+      activePlayerId: g.activePlayerId,
+      removedCount: g.removed.length,
+      loseCount: g.loseCount ?? loseCountFor(g.playerIds.length),
+      passAllowed: passAllowedFor(g.playerIds.length),
+      transit: t
+        ? {
+            serial: t.serial,
+            originalOffererId: t.originalOffererId,
+            fromId: t.fromId,
+            toId: t.toId,
+            claim: t.claim,
+            seenBy: [...t.seenBy],
+            peeked: t.peeked,
+            card: t.seenBy.includes(playerId) ? { ...t.card } : null,
+            canPass: !t.peeked && canPass(g),
+          }
+        : null,
+    };
+  }
+
+  return {
+    roomCode: room.code,
+    meId: playerId,
+    hostId: room.hostId,
+    phase: room.phase,
+    players,
+    myHand: g?.hands[playerId]?.map((c) => ({ ...c })) ?? [],
+    game,
+    result: room.result ? { ...room.result, loserName: room.resultName || nameOf(room, room.result.loserId) } : null,
+    log: room.log.slice(-60),
+    rules: { ...(room.rules ?? DEFAULT_RULES) },
+    gamesPlayed: room.gamesPlayed ?? 0,
+  };
+}

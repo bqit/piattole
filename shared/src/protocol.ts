@@ -1,0 +1,92 @@
+import type { Animal } from './animals.ts';
+import type { ReactionId } from './social.ts';
+import type { Card, ChatMessage, ClientView, Guess } from './types.ts';
+import type { BotLevel, RoomRules } from './rules.ts';
+
+export interface Session {
+  playerId: string;
+  token: string;
+  roomCode: string;
+  name: string;
+}
+
+export type Ack<T = undefined> = (
+  res: T extends undefined ? { ok: true } | { ok: false; error: string } : { ok: true; data: T } | { ok: false; error: string },
+) => void;
+
+export interface DealEvent {
+  /** Per ogni carta distribuita, in ordine: a chi va. */
+  order: string[];
+  /** Carte messe da parte coperte prima di distribuire. */
+  removedCount: number;
+}
+
+export interface OfferedEvent {
+  serial: number;
+  fromId: string;
+  toId: string;
+  claim: Animal;
+}
+
+export interface PassedEvent {
+  serial: number;
+  fromId: string;
+  toId: string;
+  claim: Animal;
+}
+
+export interface PeekedEvent {
+  serial: number;
+  byId: string;
+}
+
+export interface ResolvedEvent {
+  serial: number;
+  card: Card;
+  claim: Animal;
+  guesserId: string;
+  guess: Guess;
+  correct: boolean;
+  /** Chi si prende la carta. */
+  takerId: string;
+  fromId: string;
+}
+
+/**
+ * Cosa è appena successo al tavolo. Viaggia insieme alla vista aggiornata,
+ * così il client anima l'evento e mostra il nuovo stato nello stesso momento.
+ */
+export type GameEvent =
+  | ({ type: 'deal' } & DealEvent)
+  | ({ type: 'offered' } & OfferedEvent)
+  | ({ type: 'passed' } & PassedEvent)
+  | ({ type: 'peeked' } & PeekedEvent)
+  | ({ type: 'resolved' } & ResolvedEvent);
+
+export interface ServerToClientEvents {
+  'state:update': (view: ClientView, event: GameEvent | null) => void;
+  'chat:message': (m: ChatMessage) => void;
+  /** Gli ultimi messaggi, mandati a chi entra o si riconnette. */
+  'chat:history': (m: ChatMessage[]) => void;
+  'session:invalid': () => void;
+}
+
+export interface ClientToServerEvents {
+  'room:create': (p: { name: string }, ack: Ack<Session>) => void;
+  'room:join': (p: { name: string; code: string }, ack: Ack<Session>) => void;
+  'session:resume': (p: { playerId: string; token: string; roomCode: string }, ack: Ack) => void;
+  'room:leave': (ack: Ack) => void;
+  'room:ready': (p: { ready: boolean }, ack: Ack) => void;
+  'game:start': (ack: Ack) => void;
+  /** Solo l'host, in lobby. */
+  'room:rules': (p: Partial<RoomRules>, ack: Ack) => void;
+  'room:addBot': (p: { level?: BotLevel }, ack: Ack) => void;
+  'room:removeBot': (p: { id: string }, ack: Ack) => void;
+  'game:rematch': (ack: Ack) => void;
+  'card:offer': (p: { cardId: number; toId: string; claim: Animal }, ack: Ack) => void;
+  'card:peek': (ack: Ack<Card>) => void;
+  'card:pass': (p: { toId: string; claim: Animal }, ack: Ack) => void;
+  'card:challenge': (p: { guess: Guess }, ack: Ack) => void;
+  'chat:send': (p: { text: string }, ack: Ack) => void;
+  'chat:react': (p: { reaction: ReactionId }, ack: Ack) => void;
+}

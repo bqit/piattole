@@ -1,0 +1,419 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  BOT_LEVELS,
+  BOT_LEVEL_NAMES,
+  MAX_LOSE_COUNT,
+  MAX_PLAYERS,
+  MIN_HAND_SIZE,
+  MIN_LOSE_COUNT,
+  MIN_PLAYERS,
+  MAX_NAME_LENGTH,
+  ROOM_CODE_LENGTH,
+  DECK_SIZE,
+  effectiveHandSize,
+  effectiveLoseCount,
+  maxHandSizeFor,
+  type ClientView,
+  type RoomRules,
+} from '@piattole/shared';
+import { sfx } from '../audio/sfx.ts';
+import { api, lastName, SERVER_URL } from '../net/socket.ts';
+import { useGame } from '../store.ts';
+import { Swatch } from './common.tsx';
+import { SettingsButton } from './Hud.tsx';
+
+const ROOM_PARAM = 'room';
+
+/** Il codice stanza dal link condiviso (?room=ABCD), se c'è. */
+function roomFromUrl(): string {
+  const raw = new URLSearchParams(location.search).get(ROOM_PARAM) ?? '';
+  const code = raw.toUpperCase().replace(/[^A-Z]/g, '');
+  return code.length === ROOM_CODE_LENGTH ? code : '';
+}
+function clearRoomFromUrl(): void {
+  const url = new URL(location.href);
+  if (!url.searchParams.has(ROOM_PARAM)) return;
+  url.searchParams.delete(ROOM_PARAM);
+  history.replaceState(null, '', url);
+}
+export function inviteLink(code: string): string {
+  const url = new URL(location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set(ROOM_PARAM, code);
+  return url.toString();
+}
+
+const LOGO_SRC = `${import.meta.env.BASE_URL}assets/logo.png`;
+
+/** Il logo disegnato: grande e ondeggiante nel menu, più piccolo nelle altre schermate. */
+function Logo({ big = false }: { big?: boolean }) {
+  return (
+    <h1 className={big ? 'logo-art big' : 'logo-art'} translate="no">
+      <img src={LOGO_SRC} alt="Piattole" width={1372} height={330} draggable={false} />
+      {big && (
+        <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
+          {/* rumore che scorre lento e piega il logo come la carta marmorizzata dello sfondo */}
+          <filter id="logo-wobble" x="-5%" y="-10%" width="110%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.006 0.012" numOctaves="2" seed="3" result="n">
+              <animate attributeName="baseFrequency" dur="9s" values="0.006 0.012;0.009 0.016;0.006 0.012" repeatCount="indefinite" />
+            </feTurbulence>
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="14" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </svg>
+      )}
+    </h1>
+  );
+}
+
+export function LoadingScreen() {
+  const progress = useGame((s) => s.progress);
+  return (
+    <main className="screen">
+      <div className="sheet">
+        <Logo />
+        <p className="lead">Si mescola il mazzo…</p>
+        <div className="bar" role="progressbar" aria-label="Caricamento" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+          <span style={{ transform: `scaleX(${progress})` }} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export function Home() {
+  const connected = useGame((s) => s.connected);
+  const resuming = useGame((s) => s.resuming);
+  const [name, setName] = useState(lastName);
+  const [code, setCode] = useState(roomFromUrl);
+  const [sending, setSending] = useState(false);
+  const invited = useRef(roomFromUrl()).current;
+  const autoTried = useRef(false);
+  const trimmed = name.trim();
+
+  const run = async (fn: () => Promise<boolean>) => {
+    setSending(true);
+    sfx('confirm');
+    const ok = await fn();
+    setSending(false);
+    if (ok) clearRoomFromUrl();
+  };
+
+  // Link d'invito con un nickname già ricordato: entra subito.
+  useEffect(() => {
+    if (autoTried.current || !invited || !connected || resuming || !lastName().trim()) return;
+    autoTried.current = true;
+    void run(() => api.join(lastName().trim(), invited));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected, resuming]);
+
+  const onJoin = (e: FormEvent) => {
+    e.preventDefault();
+    if (trimmed && code.length === ROOM_CODE_LENGTH) void run(() => api.join(trimmed, code));
+  };
+
+  if (resuming) {
+    return (
+      <main className="screen">
+        <div className="sheet">
+          <Logo />
+          <p className="lead" role="status">
+            Torni al tavolo…
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="screen home">
+      <div className="corner-tools">
+        <SettingsButton />
+      </div>
+      <div className="home-stack">
+        <Logo big />
+      <div className="home-menu">
+        <p className="lead">Rifila le bestiacce agli altri e mentigli in faccia. Da 2 a 8, tra amici.</p>
+
+        <label className="field">
+          <span className="field-label">Nickname</span>
+          <input
+            value={name}
+            maxLength={MAX_NAME_LENGTH}
+            autoFocus
+            autoComplete="nickname"
+            placeholder="Come ti chiamano al bar…"
+            name="nickname"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+
+        {invited ? (
+          <form className="stack" onSubmit={onJoin}>
+            <p>
+              Ti aspettano nella stanza <b className="code-inline" translate="no">{invited}</b>.
+            </p>
+            <button type="submit" className="btn primary big" disabled={!trimmed || sending || !connected}>
+              Entra nella stanza
+            </button>
+          </form>
+        ) : (
+          <div className="home-row">
+            <button type="button" className="btn primary big" disabled={!trimmed || sending || !connected} onClick={() => void run(() => api.create(trimmed))}>
+              Crea una stanza
+            </button>
+            <span className="home-or" aria-hidden="true">
+              oppure
+            </span>
+            <form className="join" onSubmit={onJoin}>
+              <label htmlFor="room-code" className="field-label">
+                Hai un codice?
+              </label>
+              <div className="join-row">
+                <input
+                  id="room-code"
+                  name="room"
+                  className="code-input"
+                  value={code}
+                  maxLength={ROOM_CODE_LENGTH}
+                  placeholder="ABCD"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+                />
+                <button type="submit" className="btn orange big" disabled={!trimmed || code.length !== ROOM_CODE_LENGTH || sending || !connected}>
+                  Entra
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+        {connected && !trimmed && <p className="why">Scrivi prima un nickname.</p>}
+        {!connected && (
+          <p className="why warn" role="alert">
+            Il server non risponde su {SERVER_URL}. È acceso?
+          </p>
+        )}
+      </div>
+      </div>
+    </main>
+  );
+}
+
+export function Lobby() {
+  const view = useGame((s) => s.view);
+  const [sending, setSending] = useState(false);
+  const [copied, setCopied] = useState<'link' | 'code' | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(null), 1800);
+    return () => clearTimeout(t);
+  }, [copied]);
+  if (!view) return null;
+
+  const me = view.players.find((p) => p.id === view.meId);
+  const isHost = view.hostId === view.meId;
+  const n = view.players.length;
+  const allOnline = view.players.every((p) => p.connected);
+  const notReady = view.players.filter((p) => !p.ready);
+  const canStart = isHost && n >= MIN_PLAYERS && n <= MAX_PLAYERS && allOnline && notReady.length === 0;
+
+  const copy = (what: 'link' | 'code') => {
+    const text = what === 'link' ? inviteLink(view.roomCode) : view.roomCode;
+    void navigator.clipboard?.writeText(text).then(() => {
+      sfx('ui_copy');
+      setCopied(what);
+    });
+  };
+
+  const why =
+    n < MIN_PLAYERS
+      ? 'Serve almeno un altro giocatore.'
+      : !allOnline
+        ? 'Qualcuno è offline.'
+        : notReady.length
+          ? `Manca il pronto di ${notReady.map((p) => p.name).join(', ')}.`
+          : null;
+
+  return (
+    <main className="screen">
+      <div className="sheet lobby">
+        <h1 className="lobby-title">
+          Stanza{' '}
+          <span className="room-code" translate="no" aria-label={`codice ${view.roomCode.split('').join(' ')}`}>
+            {view.roomCode}
+          </span>
+        </h1>
+        <div className="lobby-copy">
+          <button type="button" className="btn" onClick={() => copy('link')}>
+            {copied === 'link' ? 'Link copiato' : 'Copia il link'}
+          </button>
+          <button type="button" className="btn quiet" onClick={() => copy('code')}>
+            {copied === 'code' ? 'Codice copiato' : 'Copia il codice'}
+          </button>
+        </div>
+        <p className="fine">Chi apre il link si siede direttamente qui.</p>
+
+        <h2 className="lobby-sub">
+          Al tavolo <span className="count">{n} su {MAX_PLAYERS}</span>
+        </h2>
+        <ol className="seats">
+          {Array.from({ length: MAX_PLAYERS }, (_, i) => {
+            const p = view.players[i];
+            if (!p) {
+              return (
+                <li key={`empty-${i}`} className="seat empty">
+                  <span className="seat-name">Posto libero</span>
+                  {isHost && i === n && (
+                    <button type="button" className="btn quiet seat-add" onClick={() => { sfx('click'); void api.addBot(); }}>
+                      + Bot
+                    </button>
+                  )}
+                </li>
+              );
+            }
+            return (
+              <li key={p.id} className={`seat ${p.connected ? '' : 'offline'} ${p.isBot ? 'is-bot' : ''}`}>
+                <span className="seat-name">
+                  <Swatch color={p.color} />
+                  {p.name}
+                  {p.id === view.meId && <span className="seat-you"> (tu)</span>}
+                  {p.isBot && <span className="seat-tag">bot</span>}
+                  {view.gamesPlayed > 0 && <span className="wins-badge" title="Partite vinte">{p.wins}</span>}
+                </span>
+                <span className="seat-state">
+                  {p.isBot ? BOT_LEVEL_NAMES[view.rules.botLevel].toLowerCase() : `${p.isHost ? 'ha aperto · ' : ''}${!p.connected ? 'offline' : p.ready ? 'pronto' : 'non ancora pronto'}`}
+                </span>
+                {p.isBot && isHost && (
+                  <button type="button" className="btn quiet seat-x" aria-label={`Togli ${p.name}`} onClick={() => { sfx('click'); void api.removeBot(p.id); }}>
+                    ✕
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <RulesPanel view={view} isHost={isHost} />
+
+        <div className="lobby-actions">
+          {!isHost && me && (
+            <button
+              type="button"
+              className={`btn wide ${me.ready ? '' : 'primary'}`}
+              aria-pressed={me.ready}
+              onClick={() => {
+                sfx('click');
+                void api.ready(!me.ready);
+              }}
+            >
+              {me.ready ? 'Non sono più pronto' : 'Sono pronto'}
+            </button>
+          )}
+          {isHost ? (
+            <>
+              <button
+                type="button"
+                className="btn primary wide"
+                disabled={!canStart || sending}
+                aria-describedby="start-why"
+                onClick={async () => {
+                  setSending(true);
+                  sfx('confirm');
+                  await api.start();
+                  setSending(false);
+                }}
+              >
+                Inizia
+              </button>
+              <p className="why" id="start-why">
+                {why ?? 'Ci siete tutti.'}
+              </p>
+            </>
+          ) : (
+            <p className="why">Quando siete tutti pronti, chi ha aperto la stanza fa partire.</p>
+          )}
+          <button type="button" className="btn quiet wide" onClick={() => void api.leave()}>
+            Esci dalla stanza
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** Regole della stanza: le cambia l'host, gli altri le vedono. */
+function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
+  const r = view.rules;
+  const n = Math.max(MIN_PLAYERS, view.players.length);
+  const hand = effectiveHandSize(r, n);
+  const lose = effectiveLoseCount(r, n);
+  const aside = DECK_SIZE - hand * n;
+  const bots = view.players.filter((p) => p.isBot).length;
+  const set = (p: Partial<RoomRules>) => {
+    sfx('click');
+    void api.rules(p);
+  };
+  const Stepper = ({ label, value, auto, min, max, onSet }: { label: string; value: number; auto: boolean; min: number; max: number; onSet: (v: number | null) => void }) => (
+    <div className="rule-row">
+      <span className="rule-label">{label}</span>
+      <div className="stepper" role="group" aria-label={label}>
+        <button type="button" className="btn" disabled={!isHost || value <= min} aria-label="Meno" onClick={() => onSet(value - 1)}>
+          −
+        </button>
+        <b className="stepper-value">{value}</b>
+        <button type="button" className="btn" disabled={!isHost || value >= max} aria-label="Più" onClick={() => onSet(value + 1)}>
+          +
+        </button>
+        <button type="button" className={`btn chip-auto ${auto ? 'is-on' : ''}`} disabled={!isHost} aria-pressed={auto} onClick={() => onSet(null)}>
+          Auto
+        </button>
+      </div>
+    </div>
+  );
+  return (
+    <section className="rules-panel" aria-label="Regole della partita">
+      <h2 className="lobby-sub">Regole</h2>
+      <Stepper label="Carte a testa" value={hand} auto={r.handSize === null} min={MIN_HAND_SIZE} max={maxHandSizeFor(n)} onSet={(v) => set({ handSize: v })} />
+      <Stepper label="Uguali per perdere" value={lose} auto={r.loseCount === null} min={MIN_LOSE_COUNT} max={MAX_LOSE_COUNT} onSet={(v) => set({ loseCount: v })} />
+      <div className="rule-row">
+        <span className="rule-label">Bot</span>
+        <div className="stepper" role="group" aria-label="Bot">
+          {isHost && (
+            <>
+              <button type="button" className="btn" disabled={view.players.length >= MAX_PLAYERS} onClick={() => { sfx('click'); void api.addBot(); }}>
+                + Bot
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={view.players.length >= MAX_PLAYERS}
+                onClick={async () => {
+                  sfx('click');
+                  for (let i = view.players.length; i < MAX_PLAYERS; i++) await api.addBot();
+                }}
+              >
+                Riempi
+              </button>
+            </>
+          )}
+          {!isHost && <b className="stepper-value">{bots}</b>}
+        </div>
+      </div>
+      <div className="rule-row">
+        <span className="rule-label">Difficoltà bot</span>
+        <div className="segmented" role="radiogroup" aria-label="Difficoltà dei bot">
+          {BOT_LEVELS.map((l) => (
+            <button key={l} type="button" role="radio" aria-checked={r.botLevel === l} className={`btn ${r.botLevel === l ? 'is-on' : ''}`} disabled={!isHost} onClick={() => set({ botLevel: l })}>
+              {BOT_LEVEL_NAMES[l]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="fine">
+        {hand} carte a testa{aside > 0 ? `, ${aside} ${aside === 1 ? 'messa' : 'messe'} da parte` : ''}. Perde chi ha davanti {lose} carte uguali
+        {view.players.length === 2 ? '. In due non si passa.' : '.'}
+      </p>
+    </section>
+  );
+}

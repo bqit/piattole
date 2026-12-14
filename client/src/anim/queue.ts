@@ -1,0 +1,233 @@
+/**
+ * Coda delle animazioni.
+ *
+ * Ogni aggiornamento del server (vista + evento) entra in coda e viene riprodotto in ordine:
+ * il successivo parte solo quando l'animazione del precedente è finita, così non si sovrappongono.
+ * Se la scheda è nascosta si salta subito allo stato finale.
+ */
+import {
+  ANIMAL_NAMES,
+  claimPhrase,
+  countAnimal,
+  warnCountFor,
+  type ClientView,
+  type GameEvent,
+} from '@piattole/shared';
+import { sfx } from '../audio/sfx.ts';
+import { reduced, timeScale } from '../settings.ts';
+import { isMyOfferTurn, isMyResponse, playerName, showPop, useGame } from '../store.ts';
+import { OFFER_FLIGHT, PEEK_TIME, REVEAL_CENTER, REVEAL_FLIP, REVEAL_FLY, REVEAL_SUSPENSE, REVEAL_TOTAL, TO_PENALTY, dealDuration } from '../timing.ts';
+
+interface Item {
+  view: ClientView;
+  event: GameEvent | null;
+}
+
+const queue: Item[] = [];
+let busyUntil = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+/** Timer degli effetti legati all'animazione corrente (suoni, toast): annullati se si salta. */
+let pending: Array<ReturnType<typeof setTimeout>> = [];
+
+function later(ms: number, fn: () => void): void {
+  pending.push(setTimeout(fn, Math.max(0, ms)));
+}
+
+export function enqueue(view: ClientView, event: GameEvent | null): void {
+  // Uscito dalla partita o cambiata stanza: niente da animare, si mostra subito.
+  const cur = useGame.getState().view;
+  if (!cur || cur.roomCode !== view.roomCode || view.phase === 'lobby') {
+    queue.length = 0;
+    skipCurrent();
+    apply({ view, event: null }, true);
+    return;
+  }
+  queue.push({ view, event });
+  pump();
+}
+
+/** Svuota la coda (es. uscita dalla stanza). */
+export function resetQueue(): void {
+  queue.length = 0;
+  skipCurrent();
+}
+
+function pump(): void {
+  clearTimeout(timer);
+  while (queue.length) {
+    const now = performance.now();
+    if (now < busyUntil) {
+      if (!document.hidden) {
+        timer = setTimeout(pump, busyUntil - now);
+        return;
+      }
+      skipCurrent();
+    }
+    const item = queue.shift() as Item;
+    const ms = apply(item, document.hidden);
+    busyUntil = performance.now() + ms;
+    if (ms > 0) {
+      useGame.setState({ busy: true });
+      timer = setTimeout(pump, ms);
+      return;
+    }
+  }
+  useGame.setState({ busy: false });
+}
+
+/** Chiude l'animazione in corso e porta tutto allo stato finale. */
+function skipCurrent(): void {
+  for (const t of pending) clearTimeout(t);
+  pending = [];
+  busyUntil = 0;
+  const s = useGame.getState();
+  useGame.setState({
+    deal: null,
+    reveal: null,
+    move: null,
+    busy: false,
+    snapUntil: performance.now() + 250,
+    over: s.view?.phase === 'over' && s.view.result ? (s.over ?? { startAt: performance.now() - 10_000, loserId: s.view.result.loserId }) : null,
+  });
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    // La scheda sparisce: finisce tutto subito; al ritorno le carte sono già al loro posto.
+    if (busyUntil > performance.now()) skipCurrent();
+    pump();
+  } else {
+    useGame.setState({ snapUntil: performance.now() + 250 });
+  }
+});
+
+/** Applica un elemento della coda. Restituisce quanti ms occupa la sua animazione. */
+function apply(item: Item, skip: boolean): number {
+  const g = useGame.getState();
+  const prev = g.view;
+  const { view, event } = item;
+  const ts = timeScale();
+  const now = performance.now();
+
+  if (skip || !event) {
+    g.setView(view);
+    if (skip) useGame.setState({ snapUntil: now + 250, deal: null, reveal: null, move: null });
+    afterEffects(prev, view, 0, skip);
+    return 0;
+  }
+
+  let ms = 0;
+  switch (event.type) {
+    case 'deal': {
+      // prima lo stato dell'animazione, poi la vista: le carte nascono già sapendo da dove partire
+      useGame.setState({ deal: { order: event.order, removedCount: event.removedCount, startAt: now, ts }, reveal: null, move: null, over: null, selectedCardId: null });
+      g.setView(view);
+      ms = dealDuration(event.order.length, event.removedCount) * ts * 1000;
+      // niente suono qui: lo shuffle (e il suo deck_shuffle) parte dal mazzo, nel frame in cui si anima
+      later(ms, () => useGame.setState({ deal: null }));
+      break;
+    }
+    case 'offered':
+    case 'passed': {
+      useGame.setState({ move: { ...event, startAt: now, ts } });
+      g.setView(view);
+      sfx(event.type === 'passed' ? 'card_pass' : 'slide');
+      ms = OFFER_FLIGHT * ts * 1000;
+      // la dichiarazione "esplode" sopra la carta quando atterra al centro
+      later(ms * 0.55, () => {
+        sfx('claim');
+        sfx(`claim_${event.claim}`);
+        showPop(claimPhrase(event.claim).toUpperCase(), 'claim', event.claim, { sticky: true });
+      });
+      later(ms, () => useGame.setState({ move: null }));
+      break;
+    }
+    case 'peeked': {
+      g.setView(view);
+      ms = PEEK_TIME * ts * 1000;
+      if (event.byId === view.meId) sfx('card_peek');
+      break;
+    }
+    case 'resolved': {
+      const logFrom = (prev?.log.at(-1)?.seq ?? -1) + 1;
+      // la dichiarazione è rimasta a schermo fino a qui: ora si risponde, e la scritta lascia il posto alla rivelazione
+      useGame.setState({ reveal: { ...event, startAt: now, ts, active: true, logFrom }, move: null, selectedCardId: null, pop: null });
+      g.setView(view);
+      ms = REVEAL_TOTAL * ts * 1000;
+      const flipAt = (REVEAL_FLY + REVEAL_SUSPENSE) * ts * 1000;
+      later(REVEAL_FLY * ts * 1000 * 0.6, () => sfx('suspense'));
+      later(flipAt, () => {
+        sfx('flip');
+        const at = performance.now();
+        useGame.setState({ flash: { at, color: event.correct ? 'good' : 'bad' }, shakeAt: reduced() ? 0 : at });
+      });
+      later(flipAt + REVEAL_FLIP * ts * 1000 + 60, () => {
+        // la stessa rivelazione si legge diversa a seconda di chi sei
+        const me = view.meId;
+        const what = claimPhrase(event.card.animal).toUpperCase();
+        if (me === event.fromId) {
+          // ho offerto io: se lui indovina la prendo io, se sbaglia l'ho fregato
+          sfx(event.correct ? 'wrong' : 'right');
+          if (event.correct) showPop(`TI HA SCOPERTO!\n${what}`, 'bad', event.card.animal, { anim: 'caught' });
+          else showPop(`CI È CASCATO!\n${what}`, 'good', event.card.animal, { anim: 'fooled' });
+        } else if (me === event.guesserId) {
+          sfx(event.correct ? 'right' : 'wrong');
+          showPop(`${event.correct ? 'INDOVINATO!' : 'SBAGLIATO!'}\n${what}`, event.correct ? 'good' : 'bad', event.card.animal);
+        } else {
+          sfx('flip');
+          showPop(`${playerName(view, event.takerId).toUpperCase()} LA PRENDE\n${what}`, 'info', event.card.animal);
+        }
+      });
+      // il contatore si aggiorna quando la carta arriva davvero, non quando parte dal centro
+      later((REVEAL_CENTER + TO_PENALTY * 0.92) * ts * 1000, () => {
+        const r = useGame.getState().reveal;
+        if (r && r.serial === event.serial) useGame.setState({ reveal: { ...r, active: false } });
+      });
+      later(ms, () => useGame.setState({ reveal: null }));
+      break;
+    }
+  }
+  afterEffects(prev, view, ms, false);
+  return ms;
+}
+
+/** Suoni e segnali che dipendono dal confronto tra la vista vecchia e quella nuova. */
+function afterEffects(prev: ClientView | null, view: ClientView, delay: number, skip: boolean): void {
+  if (!prev || prev.roomCode !== view.roomCode) return;
+  const me = view.meId;
+
+  // Tocca a me (offrire o rispondere): un rintocco quando l'animazione finisce.
+  const wasMine = isMyOfferTurn(prev) || isMyResponse(prev);
+  const isMine = isMyOfferTurn(view) || (isMyResponse(view) && !view.game?.transit?.peeked);
+  if (isMine && !wasMine && !skip) later(delay, () => sfx('turn'));
+
+  // Penalità: "pop" quando la carta si impila, avviso a una carta dalla sconfitta.
+  if (view.game && prev.game) {
+    const warnAt = (view.game?.loseCount ?? warnCountFor(view.players.length) + 1) - 1;
+    for (const p of view.players) {
+      const before = prev.players.find((x) => x.id === p.id)?.penalties ?? [];
+      if (p.penalties.length <= before.length) continue;
+      const added = p.penalties.at(-1);
+      if (!added) continue;
+      const count = p.penalties.filter((c) => c.animal === added.animal).length;
+      if (count === warnAt && view.phase === 'playing') {
+        later(delay + 150, () => {
+          if (!skip) sfx('warn', { volume: p.id === me ? 1.2 : 0.7 });
+          const who = p.id === me ? 'Attento: hai' : `${p.name} ha`;
+          useGame.getState().toast(`${who} ${countAnimal(count, added.animal)} davanti: ancora uno e ${p.id === me ? 'perdi' : 'perde'}.`, 'info');
+        });
+      }
+    }
+  }
+
+  // Fine partita: lampada che sfarfalla sul perdente, suono di vittoria o sconfitta.
+  if (view.phase === 'over' && prev.phase === 'playing' && view.result) {
+    const loserId = view.result.loserId;
+    useGame.setState({ overPending: true });
+    later(delay, () => {
+      useGame.setState({ over: { startAt: performance.now(), loserId }, overPending: false });
+      if (!skip) sfx(loserId === me ? 'lose' : 'win');
+    });
+  }
+  if (view.phase !== 'over' && useGame.getState().over) useGame.setState({ over: null });
+}

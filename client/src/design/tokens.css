@@ -1,0 +1,84 @@
+/*
+ * Token di Piattole v4: "bisca a 8 bit". Fonte unica: DESIGN.md (alla radice del progetto).
+ * Colori pieni e saturi, ombre dure senza sfocatura, font pixel. Nessun valore fuori da qui.
+ */
+:root {
+  /* pannelli: blocchi scuri e pieni */
+  --night: #141a2b; /* fondo della pagina dietro al canvas */
+  --panel: #1f2a3d; /* blocco */
+  --panel-deep: #121a29; /* "scatola" interna dei valori */
+  --panel-line: #4a5d80; /* bordo chiaro del blocco */
+  --panel-shadow: #070b14; /* ombra dura */
+
+  /* testo */
+  --ink: #fbf6ec; /* testo: 14:1 su --panel */
+  --ink-dim: #b9c4d8; /* secondario: 8:1 su --panel */
+  --ink-faint: #8e9ab3; /* disabilitato, segnaposto: 5:1 su --panel-deep */
+  --outline: #0a0d16; /* contorno del testo */
+
+  /* colore di casa: l'arancio bruciato del dorso */
+  --house: #e8692a;
+
+  /* pulsanti */
+  --blue: #1e88e5;
+  --blue-dark: #0f4f8a;
+  --red: #e53935;
+  --red-dark: #8c1c1a;
+  --orange: #fb8c00;
+  --orange-dark: #9a4f00;
+  --green: #43a047;
+  --green-dark: #22602a;
+  --slate: #4a5872;
+  --slate-dark: #262f42;
+
+  /* numeri che contano */
+  --num-warm: #ffb02e;
+  --num-danger: #ff5a52;
+
+  --focus: #ffe14d;
+  --num-good: #7ee081; /* esito buono */
+  --card-edge: #f3ead8; /* bordino delle carte */
+  --card-shadow: #000000; /* ombra delle carte, al 38% */
+  --rule: #26324a; /* righe tra le voci di chat e mosse */
+
+  /* colori dei giocatori: pieni, leggibili con testo scuro sopra */
+  --p0: #f07b3f;
+  --p1: #4fa8e0;
+  --p2: #7cc24a;
+  --p3: #f2c335;
+  --p4: #c98be8;
+  --p5: #f0646e;
+  --p6: #3fc9b0;
+  --p7: #d6a06c;
+
+  /* tipografia */
+  --font-display: 'Jersey 10', 'Pixelify Sans', ui-monospace, monospace;
+  --font-body: 'Pixelify Sans', ui-monospace, monospace;
+  --fs-xs: 14px;
+  --fs-sm: 16px;
+  --fs-md: 18px;
+  --fs-lg: 24px;
+  --fs-xl: 32px;
+  --fs-xxl: 44px;
+  --fs-pop: 64px;
+  --text-outline: 2px 0 0 var(--outline), -2px 0 0 var(--outline), 0 2px 0 var(--outline), 0 -2px 0 var(--outline),
+    2px 2px 0 var(--outline), -2px 2px 0 var(--outline), 2px -2px 0 var(--outline), -2px -2px 0 var(--outline);
+  --text-drop: 2px 2px 0 var(--outline);
+
+  /* forme */
+  --radius: 6px;
+  --radius-sm: 4px;
+  --border: 3px;
+  --press: 5px; /* altezza dell'ombra dura dei pulsanti */
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+
+  /* movimento */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
