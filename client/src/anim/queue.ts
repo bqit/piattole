@@ -116,7 +116,7 @@ function apply(item: Item, skip: boolean): number {
     // rientrati (ricarica, cambio lingua) mentre una carta è in gioco: la dichiarazione torna a schermo
     const t = view.phase === 'playing' ? view.game?.transit : null;
     if (t && !useGame.getState().pop) showPop(claimPhrase(t.claim).toUpperCase(), 'claim', t.claim, { sticky: true });
-    if (skip) useGame.setState({ snapUntil: now + 250, deal: null, reveal: null, move: null, killHold: {} });
+    if (skip) useGame.setState({ snapUntil: now + 250, deal: null, reveal: null, move: null, killHold: {}, handHold: {} });
     afterEffects(prev, view, 0, skip);
     return 0;
   }
@@ -292,6 +292,26 @@ function apply(item: Item, skip: boolean): number {
       ms = 1600 * ts;
       if (event.outId) later(ms - 100, () => showOut(view, event.outId!));
       break;
+    }
+  }
+  // il numero di carte di un avversario sale solo quando la carta gli è arrivata
+  if (prev) {
+    const hold: Record<string, number> = {};
+    for (const p of view.players) {
+      if (p.id === view.meId) continue;
+      const before = prev.players.find((x) => x.id === p.id)?.handCount ?? 0;
+      if (p.handCount > before) hold[p.id] = before;
+    }
+    const ids = Object.keys(hold);
+    if (ids.length) {
+      useGame.setState((st) => ({ handHold: { ...st.handHold, ...hold } }));
+      later(ms + 450, () =>
+        useGame.setState((st) => {
+          const h = { ...st.handHold };
+          for (const id of ids) if (h[id] === hold[id]) delete h[id];
+          return { handHold: h };
+        }),
+      );
     }
   }
   afterEffects(prev, view, ms, false);

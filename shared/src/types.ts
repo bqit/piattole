@@ -96,6 +96,8 @@ export interface ClientView {
     turnOrder: import('./rules.ts').TurnOrder;
     /** Millisecondi rimasti per il turno, misurati quando il server ha mandato la vista (null: nessun timer). */
     timeLeftMs: number | null;
+    /** Da quanto dura la partita, misurato quando il server ha mandato la vista (null: sconosciuto). */
+    elapsedMs: number | null;
     /** Durata intera del turno, per disegnare il conto alla rovescia. */
     turnMs: number;
     /** Veggente: chi deve regalare una carta e a chi. */

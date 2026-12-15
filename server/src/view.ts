@@ -39,6 +39,7 @@ export function buildView(room: Room, playerId: string): ClientView {
       turnOrder: g.turnOrder ?? 'taker',
       timeLeftMs: room.deadline && g.turnPhase !== 'over' ? Math.max(0, room.deadline - Date.now()) : null,
       turnMs: room.turnMs ?? 30000,
+      elapsedMs: g.startedAt ? Date.now() - g.startedAt : null,
       gift: g.gift ? { fromId: g.gift.fromId, toId: g.gift.toId } : null,
       transit: t
         ? {

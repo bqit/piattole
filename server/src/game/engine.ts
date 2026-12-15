@@ -64,6 +64,8 @@ export interface GameState {
   nextCardId?: number;
   /** Battle Royale: quanti giocatori ha fatto fuori ciascuno. */
   kills?: Record<string, number>;
+  /** Quando è cominciata la partita (ms, orologio del server). */
+  startedAt?: number;
 }
 
 export interface SetupOptions {

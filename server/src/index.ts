@@ -513,7 +513,7 @@ io.on('connection', (socket: PSocket) => {
       turnOrder: room.rules.turnOrder,
     });
     if (!r.ok) return ack({ ok: false, error: r.error });
-    room.game = r.value.state;
+    room.game = { ...r.value.state, startedAt: Date.now() };
     room.phase = 'playing';
     room.result = null;
     room.log = [];

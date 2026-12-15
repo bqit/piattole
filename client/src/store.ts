@@ -106,6 +106,8 @@ interface State {
   outScreen: 'shown' | 'hidden' | null;
   /** Il mio conto alla rovescia è a schermo (il contatore KO gli fa posto). */
   timerOn: boolean;
+  /** Carte in mano degli avversari ancora da mostrare: il numero sale quando la carta arriva. */
+  handHold: Record<string, number>;
   /** KO ancora da mostrare: il numero sale solo quando suona il KO dell'avversario. */
   killHold: Record<string, number>;
   /** La mano che avevo quando sono uscito: resta sul tavolo finché non scelgo di guardare. */
@@ -174,6 +176,7 @@ export const useGame = create<State & Actions>((set, get) => ({
   draw: null,
   outScreen: null,
   timerOn: false,
+  handHold: {},
   killHold: {},
   ghostHand: [],
   koIds: [],

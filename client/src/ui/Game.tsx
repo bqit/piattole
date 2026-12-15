@@ -74,21 +74,46 @@ function TurnBlock({ view }: { view: ClientView }) {
   );
 }
 
-/** A turni: l'ordine di gioco a partire da chi ha il turno, che è un poco più grande. */
+/**
+ * A turni: le fermate di una metro. Ogni giocatore è un quadratino con l'iniziale, in ordine di gioco
+ * lungo un anello rettangolare; chi ha il turno è evidenziato.
+ */
 function TurnOrder({ view }: { view: ClientView }) {
   const g = view.game!;
   const current = g.transit ? g.transit.originalOffererId : g.activePlayerId;
-  const alive = view.players.filter((p) => !p.out);
-  const at = Math.max(0, alive.findIndex((p) => p.id === current));
-  const order = [...alive.slice(at), ...alive.slice(0, at)];
+  const players = view.players;
+  const n = players.length;
+  // anello in coordinate percentuali: si parte in alto a sinistra e si gira in senso orario
+  const W = 100;
+  const H = 100;
+  const per = 2 * (W + H);
+  const at = (d: number): { x: number; y: number } => {
+    d = ((d % per) + per) % per;
+    if (d < W) return { x: d, y: 0 };
+    if (d < W + H) return { x: W, y: d - W };
+    if (d < 2 * W + H) return { x: W - (d - W - H), y: H };
+    return { x: 0, y: H - (d - 2 * W - H) };
+  };
   return (
-    <ol className="turn-order" aria-label="Ordine dei turni">
-      {order.map((p) => (
-        <li key={p.id} className={p.id === current ? 'is-now' : ''} style={{ '--seat': seatColor(p.color) } as CSSProperties}>
-          {p.id === view.meId ? 'Tu' : p.name}
-        </li>
-      ))}
-    </ol>
+    <div className="metro" role="list" aria-label="Ordine dei turni">
+      <span className="metro-line" aria-hidden="true" />
+      {players.map((p, i) => {
+        const pos = at((i * per) / n);
+        const now = p.id === current;
+        return (
+          <span
+            key={p.id}
+            role="listitem"
+            className={`metro-stop ${now ? 'is-now' : ''} ${p.out ? 'is-out' : ''}`}
+            style={{ left: `${pos.x}%`, top: `${pos.y}%`, '--seat': seatColor(p.color) } as CSSProperties}
+            aria-label={`${p.id === view.meId ? 'Tu' : p.name}${now ? ', tocca a lui' : ''}`}
+            aria-current={now ? 'step' : undefined}
+          >
+            {(p.id === view.meId ? 'Tu' : p.name).charAt(0).toUpperCase()}
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
@@ -182,6 +207,34 @@ function MyTimer({ view }: { view: ClientView }) {
   );
 }
 
+/** Da quanto dura la partita, in basso a destra sul tavolo. */
+function MatchClock({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const elapsed = view.game?.elapsedMs ?? null;
+  const start = useRef<number | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (elapsed === null) return void (start.current = null);
+    const s = performance.now() - elapsed;
+    // piccoli ritardi di rete non fanno saltare i secondi
+    if (start.current === null || Math.abs(start.current - s) > 1500) start.current = s;
+  }, [elapsed]);
+  useEffect(() => {
+    if (view.phase !== 'playing') return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [view.phase]);
+  if (elapsed === null || start.current === null) return null;
+  const secs = Math.max(0, Math.floor((performance.now() - start.current) / 1000));
+  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+  const ss = String(secs % 60).padStart(2, '0');
+  return (
+    <p className="match-clock" style={{ left: board.play.x + board.play.w - 18, top: board.actions.y + board.actions.h / 2 }} aria-label="Tempo di gioco">
+      {mm}:{ss}
+    </p>
+  );
+}
+
 /** Battle Royale: i miei KO in basso a sinistra, accanto al timer. */
 function MyKills({ view }: { view: ClientView }) {
   const board = useGame((s) => s.board);
@@ -216,7 +269,7 @@ function MyPenalties({ view }: { view: ClientView }) {
   const lose = view.game?.loseCount ?? loseCountFor(view.players.length);
   const shown = ANIMALS.filter((a) => counts[a] > 0);
   return (
-    <ul className="my-pens" style={{ left: board.play.x + 18, top: Math.round((board.play.y + board.hand.y - board.hand.cardH / 2) / 2) }} aria-label="Le tue carte davanti">
+    <ul className="my-pens" style={{ left: board.play.x + 18, top: Math.round((board.strip.y + board.strip.h + board.hand.y - board.hand.cardH / 2) / 2) }} aria-label="Le tue carte davanti">
       {shown.map((a) => (
         <li key={a} className={`my-pen ${countTone(counts[a], lose - 1)}`} title={ANIMAL_NAMES[a]} style={{ '--pop-color': ANIMAL_COLORS[a] } as CSSProperties}>
           <img src={iconUrl(a)} alt={ANIMAL_NAMES[a]} width={44} height={44} />
@@ -373,6 +426,7 @@ function Opponents({ view }: { view: ClientView }) {
   const koIds = useGame((s) => s.koIds);
   const outPending = useGame((s) => s.outPending);
   const killHold = useGame((s) => s.killHold);
+  const handHold = useGame((s) => s.handHold);
   const board = useGame((s) => s.board);
   const deal = useGame((s) => !!s.deal);
   const reveal = useGame((s) => s.reveal);
@@ -482,10 +536,10 @@ function Opponents({ view }: { view: ClientView }) {
                   </div>
                 )}
                 <div className="opp-body">
-                  <span className="opp-stack" aria-label={`${p.handCount} carte in mano`}>
+                  <span className="opp-stack" aria-label={`${handHold[p.id] ?? p.handCount} carte in mano`}>
                     <span className="mini-back" />
                     <span className="mini-back" />
-                    <span className="opp-count">{p.handCount}</span>
+                    <span className="opp-count">{handHold[p.id] ?? p.handCount}</span>
                   </span>
                   <ul className="opp-pens" aria-label="Carte davanti">
                     {shown.length === 0 ? (
@@ -646,6 +700,7 @@ function SortButton() {
 
 function Controls({ view }: { view: ClientView }) {
   const board = useGame((s) => s.board);
+  const outScreen = useGame((s) => s.outScreen);
   const selectedId = useGame((s) => s.selectedCardId);
   const select = useGame((s) => s.select);
   const idle = useIdle();
@@ -830,7 +885,7 @@ function Controls({ view }: { view: ClientView }) {
           {power === 'mutate' ? 'Annulla' : `Muta (${powers})`}
         </Act>
       )}
-      {view.players.find((p) => p.id === view.meId)?.out ? <p className="watching">STAI GUARDANDO</p> : <SortButton />}
+      {view.players.find((p) => p.id === view.meId)?.out ? (outScreen === 'hidden' ? <p className="watching">STAI GUARDANDO</p> : null) : <SortButton />}
     </>
   );
   const answering = responding && !passing;
@@ -1038,6 +1093,7 @@ export function GameUI() {
       <MyPenalties view={view} />
       <MyTimer view={view} />
       <MyKills view={view} />
+      <MatchClock view={view} />
       <SaidLine view={view} />
       <TurnBanner view={view} />
       <Controls view={view} />
