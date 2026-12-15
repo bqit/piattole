@@ -1,0 +1,51 @@
+{
+  "name": "piattole-desktop",
+  "productName": "Piattole",
+  "version": "1.0.0",
+  "description": "Piattole per Windows: apre il gioco online e si aggiorna da solo.",
+  "author": "Piattole",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "build": {
+    "appId": "io.github.bqit.piattole",
+    "productName": "Piattole",
+    "files": [
+      "main.cjs",
+      "loading.html",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Piattole"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "bqit",
+        "repo": "piattole",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

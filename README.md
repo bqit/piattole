@@ -17,6 +17,12 @@ Piattole è un gioco di carte di bluff per **2–8 giocatori**. Il mazzo ha otto
 | ![Lobby con le regole](docs/screenshots/readme/lobby.png) | ![Una carta in gioco](docs/screenshots/readme/risposta.png) |
 | ![Battle Royale](docs/screenshots/readme/royale.png) | ![Fine partita](docs/screenshots/readme/fine.png) |
 
+
+### App per Windows
+
+C'è anche un'app per Windows (cartella `desktop/`, Electron): apre il gioco online in una finestra tutta sua e si aggiorna da sola.
+Si scarica dalle [Release](https://github.com/bqit/piattole/releases/latest) (`Piattole Setup x.y.z.exe`). Non è firmata, quindi la prima volta Windows può chiedere «Esegui comunque».
+
 ---
 
 Gioco di carte di bluff multigiocatore, **da 2 a 8 giocatori**, in stile bisca a 8 bit: tavolo piatto, font pixel,

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'" />
+    <title>Piattole</title>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle at 50% 40%, #2c4a36, #14201a 75%);
+        color: #f5e8c8;
+        font: 600 18px/1.4 system-ui, sans-serif;
+        text-align: center;
+        user-select: none;
+      }
+      img { width: 120px; height: 120px; image-rendering: pixelated; animation: bob 1.2s ease-in-out infinite; filter: drop-shadow(0 6px 0 #000); }
+      h1 { margin: 12px 0 4px; font-size: 44px; letter-spacing: 2px; text-shadow: 0 4px 0 #000; }
+      p { margin: 0; opacity: 0.85; }
+      small { display: block; margin-top: 18px; opacity: 0.55; font-weight: 400; }
+      @keyframes bob { 50% { transform: translateY(-8px) rotate(-4deg); } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="build/icon.png" alt="" />
+      <h1>PIATTOLE</h1>
+      <p id="msg">Connessione al tavolo…</p>
+      <small id="hint"></small>
+    </main>
+    <script>
+      const en = !navigator.language.toLowerCase().startsWith('it');
+      const msg = document.getElementById('msg');
+      const hint = document.getElementById('hint');
+      if (en) msg.textContent = 'Connecting to the table…';
+      // chiamata dal processo principale finché il server non risponde
+      window.waiting = (s) => {
+        hint.textContent = en
+          ? `The server is waking up, it can take up to a minute… (${s}s)`
+          : `Il server si sta svegliando, può volerci fino a un minuto… (${s}s)`;
+      };
+    </script>
+  </body>
+</html>
