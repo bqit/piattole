@@ -1,3 +1,5 @@
+import { exportCode, levelOf, loadXp, parseCode, setXp } from '../progress.ts';
+import { lastName, rememberName } from '../net/socket.ts';
 import { desktop } from '../desktop.ts';
 import { useEffect, useRef, useState } from 'react';
 import { sfx } from '../audio/sfx.ts';
@@ -146,6 +148,7 @@ export function SettingsDialog() {
         </div>
       </fieldset>
 
+      <ProgressTransfer />
       <p className="fine">Restano salvate in questo browser.</p>
       </div>
     </dialog>
@@ -182,5 +185,73 @@ function ScreenMode() {
           </button>
         ))}
     </div>
+  );
+}
+
+/** Passare livello e nome tra browser e app: un codice da copiare di qua e incollare di là. */
+function ProgressTransfer() {
+  const [code, setCode] = useState('');
+  const [paste, setPaste] = useState('');
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [pending, setPending] = useState<{ xp: number; name: string } | null>(null);
+  const mine = levelOf(loadXp()).level;
+  return (
+    <fieldset className="set-group transfer">
+      <legend>Progressi</legend>
+      <p className="fine">Livello ed esperienza restano in questo browser. Per portarli nell’app (o viceversa) copia il codice qui e incollalo dall’altra parte.</p>
+      <div className="transfer-row">
+        <button
+          type="button"
+          className="btn slate"
+          onClick={() => {
+            sfx('click');
+            const c = exportCode(lastName());
+            setCode(c);
+            void navigator.clipboard?.writeText(c).then(
+              () => setMsg({ text: 'Codice copiato.' }),
+              () => setMsg({ text: 'Copia il codice qui sotto.' }),
+            );
+          }}
+        >
+          Esporta progressi
+        </button>
+        {code && <input className="transfer-code" readOnly value={code} onFocus={(e) => e.currentTarget.select()} aria-label="Codice dei progressi" translate="no" />}
+      </div>
+      <div className="transfer-row">
+        <input
+          className="transfer-code"
+          value={paste}
+          placeholder="Incolla qui il codice"
+          aria-label="Codice da importare"
+          translate="no"
+          onChange={(e) => {
+            setPaste(e.target.value);
+            setPending(null);
+            setMsg(null);
+          }}
+        />
+        <button
+          type="button"
+          className={`btn ${pending ? 'red' : 'blue'}`}
+          disabled={!paste.trim()}
+          onClick={() => {
+            sfx('click');
+            if (pending) {
+              setXp(pending.xp);
+              if (pending.name) rememberName(pending.name);
+              location.reload();
+              return;
+            }
+            const p = parseCode(paste);
+            if (!p) return setMsg({ text: 'Codice non valido: controlla di averlo copiato tutto.', bad: true });
+            setPending(p);
+            setMsg({ text: `Livello ${mine} → livello ${levelOf(p.xp).level}${p.name ? `, nome «${p.name}»` : ''}. Premi di nuovo per confermare.` });
+          }}
+        >
+          {pending ? 'Conferma' : 'Importa'}
+        </button>
+      </div>
+      {msg && <p className={`fine ${msg.bad ? 'is-bad' : ''}`} role="status">{msg.text}</p>}
+    </fieldset>
   );
 }

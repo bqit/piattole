@@ -148,6 +148,15 @@ const EXACT: Record<string, string> = {
   'nessuna carta': 'no cards',
   'Carte infinite': 'Endless cards',
   'Guarda': 'Watch',
+  "Progressi": "Progress",
+  "Livello ed esperienza restano in questo browser. Per portarli nell’app (o viceversa) copia il codice qui e incollalo dall’altra parte.": "Level and experience stay in this browser. To move them to the app (or back) copy the code here and paste it on the other side.",
+  "Esporta progressi": "Export progress",
+  "Codice copiato.": "Code copied.",
+  "Copia il codice qui sotto.": "Copy the code below.",
+  "Incolla qui il codice": "Paste the code here",
+  "Importa": "Import",
+  "Conferma": "Confirm",
+  "Codice non valido: controlla di averlo copiato tutto.": "Invalid code: make sure you copied all of it.",
   'Esci dal gioco': 'Quit game',
   Finestra: 'Window',
   'Schermo intero': 'Fullscreen',
@@ -387,6 +396,8 @@ type Rule = [RegExp, (...m: string[]) => string];
 const N = '(.+?)';
 const NU = '([^\\n]+?)';
 const RULES: Rule[] = [
+  // progressi da importare
+  [/^Livello (\d+) → livello (\d+)(?:, nome «(.+)»)?\. Premi di nuovo per confermare\.$/, (_, a, b, n) => `Level ${a} → level ${b}${n ? `, name “${n}”` : ''}. Press again to confirm.`],
   // dichiarazione seguita da altro testo («È un Ratto. A chi la passi?…»)
   [new RegExp(`^(È (?:un|uno|una) (?:${ANIMAL_RE}))\\. (.+)$`), (_, a, b) => `${claimEn(a)}. ${tr(b)}`],
   // stato

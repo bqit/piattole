@@ -44,7 +44,7 @@ export function sendLevel(): void {
 
 /** Il nickname è solo una comodità: lo ricordiamo tra le sessioni. */
 export const lastName = () => localStorage.getItem(NAME_KEY) ?? '';
-const rememberName = (n: string) => localStorage.setItem(NAME_KEY, n);
+export const rememberName = (n: string) => localStorage.setItem(NAME_KEY, n);
 
 // ---------- chiamate con ack ----------
 type Res<T = undefined> = T extends undefined ? { ok: true } | { ok: false; error: string } : { ok: true; data: T } | { ok: false; error: string };

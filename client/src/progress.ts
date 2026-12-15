@@ -31,6 +31,10 @@ export function loadXp(): number {
   return Number.isFinite(v) && v > 0 ? v : 0;
 }
 
+export function setXp(xp: number): void {
+  localStorage.setItem(KEY, String(Math.max(0, Math.floor(xp))));
+}
+
 export function addXp(n: number): { before: number; after: number } {
   const before = loadXp();
   const after = before + Math.max(0, Math.round(n));
@@ -50,3 +54,38 @@ export const XP = {
   /** Battle Royale: per ogni giocatore uscito prima di me. */
   survive: 10,
 } as const;
+
+// ---------- passare i progressi tra browser e app ----------
+// Il codice è un piccolo pacchetto leggibile solo dal gioco: esperienza e nome, più un controllo
+// che si accorge di un codice copiato male. Non è una protezione: è un gioco tra amici.
+const PREFIX = 'PT1-';
+
+function check(s: string): string {
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return (h % 46656).toString(36).padStart(3, '0');
+}
+
+export function exportCode(name: string): string {
+  const body = btoa(unescape(encodeURIComponent(JSON.stringify({ x: loadXp(), n: name.slice(0, 24) }))))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  return `${PREFIX}${body}.${check(body)}`;
+}
+
+export function parseCode(code: string): { xp: number; name: string } | null {
+  const c = code.trim().replace(/\s+/g, '');
+  if (!c.startsWith(PREFIX)) return null;
+  const [body, sum] = c.slice(PREFIX.length).split('.');
+  if (!body || !sum || check(body) !== sum) return null;
+  try {
+    const b64 = body.replace(/-/g, '+').replace(/_/g, '/');
+    const data = JSON.parse(decodeURIComponent(escape(atob(b64)))) as { x?: unknown; n?: unknown };
+    const xp = Number(data.x);
+    if (!Number.isFinite(xp) || xp < 0) return null;
+    return { xp: Math.floor(xp), name: typeof data.n === 'string' ? data.n.slice(0, 24) : '' };
+  } catch {
+    return null;
+  }
+}

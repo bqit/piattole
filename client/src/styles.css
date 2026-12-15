@@ -3090,3 +3090,25 @@ html.has-crt-cursor * {
   font-size: var(--fs-lg);
   padding-inline: 4px;
 }
+
+/* ---------- progressi: esporta / importa ---------- */
+.transfer-row {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  margin-top: var(--s2);
+}
+.transfer-code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--panel-deep);
+  border: 2px solid var(--panel-line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+}
+.transfer .fine.is-bad {
+  color: var(--num-danger, #ff5a4a);
+}
