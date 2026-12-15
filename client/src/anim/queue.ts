@@ -220,6 +220,21 @@ function apply(item: Item, skip: boolean): number {
       break;
     }
     case 'stolen': {
+      {
+        const me = view.meId;
+        const had = new Set((prev?.myHand ?? []).map((c) => c.id));
+        const has = new Set(view.myHand.map((c) => c.id));
+        const gained = event.byId === me ? view.myHand.find((c) => !had.has(c.id)) : undefined;
+        const lost = event.fromId === me ? prev?.myHand.find((c) => !has.has(c.id)) : undefined;
+        useGame.setState({
+          steal: {
+            gained: gained ? { cardId: gained.id, fromId: event.fromId } : undefined,
+            lost: lost ? { card: lost, toId: event.byId } : undefined,
+            at: now,
+          },
+        });
+        later(1400 * ts, () => useGame.setState({ steal: null }));
+      }
       g.setView(view);
       sfx('card_pass');
       const me = view.meId;

@@ -264,25 +264,30 @@ function XpPanel() {
   const up = step > xp.lines.length && levelOf(xp.after).level > levelOf(xp.before).level;
   const total = xp.lines.reduce((n, l) => n + l.xp, 0);
   return (
-    <div className="xp-panel" aria-label="Esperienza guadagnata">
-      <ul className="xp-lines">
-        {xp.lines.map((l, i) => (
-          <li key={l.label} className={i < step ? 'is-in' : ''}>
-            <span>{l.label}</span>
-            <b>+{l.xp}</b>
-          </li>
-        ))}
-      </ul>
-      <div className="xp-bar-row">
-        <span className={`xp-level ${up ? 'is-up' : ''}`} key={cur.level}>
-          Liv. {cur.level}
-        </span>
-        <span className="xp-bar">
-          <span style={{ width: `${(cur.into / cur.need) * 100}%` }} />
-        </span>
-        <span className="xp-total">+{total} XP</span>
+    <section className="blk xp-panel" aria-label="Esperienza guadagnata">
+      <h3 className="blk-head small">
+        {up ? 'Livello su!' : 'Esperienza'}
+      </h3>
+      <div className="blk-body">
+        <ul className="xp-lines">
+          {xp.lines.map((l, i) => (
+            <li key={l.label} className={i < step ? 'is-in' : ''}>
+              <span>{l.label}</span>
+              <b>+{l.xp}</b>
+            </li>
+          ))}
+        </ul>
+        <div className="xp-bar-row">
+          <span className={`lv-tag ${up ? 'is-up' : ''}`} key={cur.level}>
+            <small>LV</small>
+            {cur.level}
+          </span>
+          <span className="xp-bar">
+            <span style={{ width: `${(cur.into / cur.need) * 100}%` }} />
+          </span>
+          <span className="xp-total">+{total}</span>
+        </div>
       </div>
-      {up && <p className="xp-up">LIVELLO SU!</p>}
-    </div>
+    </section>
   );
 }

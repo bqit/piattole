@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { sfx } from '../audio/sfx.ts';
 import { SPEEDS, useSettings } from '../settings.ts';
+import { LANGS, setLang } from '../i18n.ts';
 import { useGame } from '../store.ts';
 
 /** Interruttore con suono di accensione e spegnimento. */
@@ -82,6 +83,28 @@ export function SettingsDialog() {
         </button>
       </header>
       <div className="dialog-scroll">
+
+      <fieldset className="set-group">
+        <legend>Lingua</legend>
+        <div className="segmented" role="radiogroup" aria-label="Lingua">
+          {LANGS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              role="radio"
+              aria-checked={s.lang === l.id}
+              className="opt"
+              translate="no"
+              onClick={() => {
+                sfx('click');
+                setLang(l.id);
+              }}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
 
       <fieldset className="set-group">
         <legend>Suono</legend>

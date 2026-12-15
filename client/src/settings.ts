@@ -20,7 +20,12 @@ export interface Settings {
   crtIntensity: number;
   /** Lento scorrimento della luminosità del CRT (unica animazione ammessa). */
   crtRoll: boolean;
+  /** Lingua dell'interfaccia. */
+  lang: Lang;
 }
+
+export type Lang = 'it' | 'en';
+const systemLang = (): Lang => (typeof navigator !== 'undefined' && !/^it\b/i.test(navigator.language) ? 'en' : 'it');
 
 export type Speed = 1 | 1.5 | 2 | 3;
 export const SPEEDS: Array<{ id: Speed; label: string }> = [
@@ -51,6 +56,7 @@ function load(): Settings {
     crt: true,
     crtIntensity: 0.7,
     crtRoll: true,
+    lang: systemLang(),
   };
   try {
     const raw = localStorage.getItem(KEY);
@@ -67,6 +73,7 @@ function load(): Settings {
       crt: bool(s.crt, base.crt),
       crtIntensity: unit(s.crtIntensity, base.crtIntensity),
       crtRoll: bool(s.crtRoll, base.crtRoll),
+      lang: s.lang === 'it' || s.lang === 'en' ? s.lang : base.lang,
     };
   } catch {
     return base;

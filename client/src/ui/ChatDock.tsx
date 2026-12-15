@@ -67,7 +67,7 @@ function Messages({ chat, meId }: { chat: ChatMessage[]; meId: string }) {
                 <b className="msg-name" style={{ color: seatColor(m.color ?? 0) }}>
                   {m.playerId === meId ? 'Tu' : m.name}
                 </b>{' '}
-                <span className="msg-text">{m.reaction ? REACTION_LABELS[m.reaction] : m.text}</span>
+                {m.reaction ? <span className="msg-reaction">{REACTION_LABELS[m.reaction]}</span> : <span className="msg-text" translate="no">{m.text}</span>}
                 <time className="msg-time">{time.format(m.at)}</time>
               </li>
             ),

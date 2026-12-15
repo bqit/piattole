@@ -98,6 +98,8 @@ interface State {
   said: Said | null;
   /** Chi sta uscendo: l'etichetta resta piena finché la carta non arriva, poi fa il KO e si sbiadisce. */
   outPending: string[];
+  /** Furto in corso: la carta che arriva nella mia mano, o quella che vola via dalla mia mano. */
+  steal: { gained?: { cardId: number; fromId: string }; lost?: { card: Card; toId: string }; at: number } | null;
   koIds: string[];
   /** Conteggi della partita in corso per l'esperienza. */
   xpRun: { guess: number; fool: number; survive: number };
@@ -156,6 +158,7 @@ export const useGame = create<State & Actions>((set, get) => ({
   pop: null,
   said: null,
   outPending: [],
+  steal: null,
   koIds: [],
   xpRun: { guess: 0, fool: 0, survive: 0 },
   xpResult: null,

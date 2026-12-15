@@ -10,6 +10,7 @@ import { GameUI, RulesDialog } from './ui/Game.tsx';
 import { GameOver, SrPlayers, Toasts, TopBar } from './ui/Hud.tsx';
 import { Home, LoadingScreen, Lobby } from './ui/Screens.tsx';
 import { SettingsDialog } from './ui/Settings.tsx';
+import { CrtCursor } from './ui/common.tsx';
 
 export function App() {
   const assetsReady = useGame((s) => s.assetsReady);
@@ -52,6 +53,8 @@ export function App() {
       <SettingsDialog />
       <RulesDialog />
       {/* velo CRT sopra tutto: righe, vignettatura, grana, sfarfallio (solo CSS, non intercetta i click) */}
+      <span className="app-version" aria-label={`Versione ${__APP_VERSION__}`}>{__APP_VERSION__}</span>
+      <CrtCursor />
       <div className="crt" aria-hidden="true" />
     </>
   );

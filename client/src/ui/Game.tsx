@@ -23,7 +23,7 @@ import { handPoses, opponentSlots, type Rect } from '../scene/board.ts';
 import { reduced, useSettings } from '../settings.ts';
 import { isMyGiftTurn, isMyOfferTurn, playerName, sortHand, useGame, useIdle } from '../store.ts';
 import { ChatDock } from './ChatDock.tsx';
-import { animalFromKey, seatColor, useKeys } from './common.tsx';
+import { LevelTag, WinStar, animalFromKey, seatColor, useKeys } from './common.tsx';
 import { useStatus } from './Hud.tsx';
 
 const px = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -342,9 +342,8 @@ function Opponents({ view }: { view: ClientView }) {
         const chosen = !!pick && pick.to === p.id;
         const head = (
           <>
-            <span className="lv-badge" title={`Livello ${p.level}`}>{p.level}</span>
             <span className="opp-name">{p.name}</span>
-            {view.gamesPlayed > 0 && <span className="wins-badge" title={`${p.wins} vinte`}>{p.wins}</span>}
+            {view.gamesPlayed > 0 && <WinStar wins={p.wins} />}
             {!p.connected && <span className="opp-away">via</span>}
             {faded && <span className="opp-away">fuori</span>}
           </>
@@ -422,6 +421,7 @@ function Opponents({ view }: { view: ClientView }) {
                       ))
                     )}
                   </ul>
+                  <LevelTag level={p.level} className="in-opp" />
                 </div>
               </>
             )}
@@ -1017,6 +1017,25 @@ export function RulesDialog() {
         </button>
       </header>
       <div className="dialog-scroll">
+      {useSettings.getState().lang === 'en' ? (
+      <div className="rules-body" translate="no">
+        <p>The deck has 64 cards: eight critters, eight cards each. Everything is dealt; a few cards stay aside face down.</p>
+        <ol>
+          <li>On your turn, pick a card from your hand and give it face down to another player, saying which animal it is. You can tell the truth or bluff.</li>
+          <li>
+            Whoever receives it answers: <b>True</b> or <b>Not true</b>. If they guess right, the card goes back to whoever gave it. If they’re wrong, they keep it.
+          </li>
+          <li>
+            Or <b>Pass</b>: look at the card and hand it to someone who hasn’t seen it yet, claiming an animal again. With two players you can’t pass, and once
+            everyone has seen it no more passing.
+          </li>
+          <li>Cards you take stay face up in front of you. Whoever takes a card starts the next turn.</li>
+        </ol>
+        <p>
+          You lose with <b>{loseCountFor(players)}</b> cards of the same animal in front of you, or if you must give a card and have none left.
+        </p>
+      </div>
+      ) : (
       <div className="rules-body">
         <p>Il mazzo ha 64 carte: otto bestiacce, otto carte ciascuna. Si distribuisce tutto, qualche carta resta da parte coperta.</p>
         <ol>
@@ -1034,6 +1053,7 @@ export function RulesDialog() {
           Perde chi ha davanti <b>{loseCountFor(players)}</b> carte dello stesso animale, o chi deve dare una carta e non ne ha più.
         </p>
       </div>
+      )}
       </div>
     </dialog>
   );

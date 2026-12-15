@@ -117,6 +117,7 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
     }
   }
 
+  const steal = useGame.getState().steal;
   // La mia mano.
   const arrival = new Map(view.myHand.map((c, j) => [c.id, j]));
   const hand = deal ? view.myHand.slice() : sortHand(view.myHand);
@@ -134,10 +135,28 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
       z: c.id === hovered || c.id === selected ? 1000 + (c.id === selected ? 1 : 0) : 400 + i,
       pose: { x: hp.x, y: hp.y, rot: hp.rot, w: board.hand.cardW },
       lift: hp.lift,
-      spawn: dealSpawn(me, arrival.get(c.id) ?? 0),
+      spawn:
+        steal?.gained?.cardId === c.id
+          ? { from: { ...playerAnchor(board, view, steal.gained.fromId), w: board.deck.cardW * 0.55, rot: -0.6 }, duration: 0.8 }
+          : dealSpawn(me, arrival.get(c.id) ?? 0),
       hand: { cardId: c.id, index: i, interactive: canPick },
     });
   });
+
+  // Furto: la carta rubata arriva coperta dal mazzetto dell'avversario e si gira in mano;
+  // quella che mi rubano si gira e vola via fino al ladro.
+  if (steal?.lost) {
+    const c = steal.lost.card;
+    out.push({
+      key: `stolen-${c.id}`,
+      face: cardKey(c),
+      faceUp: false,
+      z: 1200,
+      pose: { ...playerAnchor(board, view, steal.lost.toId), w: board.deck.cardW * 0.55 },
+      spawn: { fromKey: `c${c.id}`, duration: 0.75 },
+      vanish: true,
+    });
+  }
 
   // La carta in gioco al centro. Il fronte lo vede solo chi l'ha guardata.
   const t = game.transit;
@@ -170,12 +189,13 @@ export function useCards(): CardVisual[] {
   const deal = useGame((s) => s.deal);
   const reveal = useGame((s) => s.reveal);
   const hovered = useGame((s) => s.hoveredCardId);
+  const steal = useGame((s) => s.steal);
   const selected = useGame((s) => s.selectedCardId);
   const sort = useGame((s) => s.handSort);
   return useMemo(
     () => (view ? build(view, board, deal, hovered, selected) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, board, deal, reveal, hovered, selected, sort],
+    [view, board, deal, reveal, hovered, selected, sort, steal],
   );
 }
 

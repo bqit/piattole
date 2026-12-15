@@ -133,7 +133,7 @@ const SPECS = {
   level_up: s('feedback', 1.0, 0.8, ['cartoon level up jingle, ascending xylophone and plucky strings arpeggio, sparkly chime'], { voices: 1 }),
   xp_gain: s('feedback', 0.6, 0.6, ['quick soft rising coin sparkle blip, experience points gained'], { voices: 1 }),
   game_win: s('feedback', 1.0, 0.8, ['triumphant cartoon victory jingle, honky-tonk saloon piano and brass, rising flourish, bright major chord'], { voices: 1 }),
-  game_lose: s('feedback', 2.5, 0.8, ['sad trombone style retro game over jingle, comedic, chiptune'], { voices: 1 }),
+  game_lose: s('feedback', 2.5, 0.8, ['cartoon defeat sting, sad descending muted trombone wah wah wah, soft saloon piano chord at the end'], { voices: 1 }),
   bug_skitter: s('voices', 0.8, 0.6, ['tiny insect legs skittering on wood, cartoonish, short']),
 
   // ---- versi degli animali (cartoon, mai realistici) ----

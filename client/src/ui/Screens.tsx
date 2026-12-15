@@ -23,7 +23,8 @@ import {
 import { sfx } from '../audio/sfx.ts';
 import { api, lastName, SERVER_URL } from '../net/socket.ts';
 import { useGame } from '../store.ts';
-import { Swatch } from './common.tsx';
+import { HoldButton, LevelTag, Swatch, WinStar } from './common.tsx';
+import { levelOf, loadXp } from '../progress.ts';
 import { SettingsButton } from './Hud.tsx';
 
 const ROOM_PARAM = 'room';
@@ -259,6 +260,7 @@ export function Lobby() {
         </div>
         <p className="fine">Chi apre il link si siede direttamente qui.</p>
 
+        <MyLevel />
         <h2 className="lobby-sub">
           Al tavolo <span className="count">{n} su {MAX_PLAYERS}</span>
         </h2>
@@ -283,10 +285,10 @@ export function Lobby() {
                   <Swatch color={p.color} />
                   {p.name}
                   {p.id === view.meId && <span className="seat-you"> (tu)</span>}
-                  <span className="lv-badge" title={`Livello ${p.level}`}>{p.level}</span>
                   {p.isBot && <span className="seat-tag">bot</span>}
-                  {view.gamesPlayed > 0 && <span className="wins-badge" title="Partite vinte">{p.wins}</span>}
+                  {view.gamesPlayed > 0 && <WinStar wins={p.wins} />}
                 </span>
+                <LevelTag level={p.level} />
                 <span className="seat-state">
                   {p.isBot ? BOT_LEVEL_NAMES[view.rules.botLevel].toLowerCase() : `${p.isHost ? 'ha aperto · ' : ''}${!p.connected ? 'offline' : p.ready ? 'pronto' : 'non ancora pronto'}`}
                 </span>
@@ -359,23 +361,6 @@ function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
     sfx('click');
     void api.rules(p);
   };
-  const Stepper = ({ label, value, auto, min, max, onSet }: { label: string; value: number; auto: boolean; min: number; max: number; onSet: (v: number | null) => void }) => (
-    <div className="rule-row">
-      <span className="rule-label">{label}</span>
-      <div className="stepper" role="group" aria-label={label}>
-        <button type="button" className="btn" disabled={!isHost || value <= min} aria-label="Meno" onClick={() => onSet(value - 1)}>
-          −
-        </button>
-        <b className="stepper-value">{value}</b>
-        <button type="button" className="btn" disabled={!isHost || value >= max} aria-label="Più" onClick={() => onSet(value + 1)}>
-          +
-        </button>
-        <button type="button" className={`btn chip-auto ${auto ? 'is-on' : ''}`} disabled={!isHost} aria-pressed={auto} onClick={() => onSet(null)}>
-          Auto
-        </button>
-      </div>
-    </div>
-  );
   const [open, setOpen] = useState(false);
   const summary = `${MODE_NAMES[r.mode]}${r.turnOrder === 'rotate' ? ' · a turni' : ''}`;
   return (
@@ -397,7 +382,7 @@ function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
       </button>
       {!open && (
         <p className="fine rules-short">
-          {hand} carte a testa · perde a {lose} uguali{bots ? ` · ${bots} bot` : ''}
+          {`${hand} carte a testa · perde a ${lose} uguali${bots ? ` · ${bots} bot` : ''}`}
         </p>
       )}
       {open && (
@@ -426,16 +411,25 @@ function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
       <p className="fine mode-hint">
         {r.turnOrder === 'rotate' ? 'Dopo ogni carta tocca a chi siede dopo chi l’ha data, chiunque la prenda.' : 'Dopo ogni carta inizia chi se l’è presa.'}
       </p>
-      <Stepper label="Carte a testa" value={hand} auto={r.handSize === null} min={MIN_HAND_SIZE} max={maxHandSizeFor(n)} onSet={(v) => set({ handSize: v })} />
-      <Stepper label="Uguali per perdere" value={lose} auto={r.loseCount === null} min={MIN_LOSE_COUNT} max={MAX_LOSE_COUNT} onSet={(v) => set({ loseCount: v })} />
+      <Stepper isHost={isHost} label="Carte a testa" value={hand} auto={r.handSize === null} min={MIN_HAND_SIZE} max={maxHandSizeFor(n)} onSet={(v) => set({ handSize: v })} />
+      <Stepper isHost={isHost} label="Uguali per perdere" value={lose} auto={r.loseCount === null} min={MIN_LOSE_COUNT} max={MAX_LOSE_COUNT} onSet={(v) => set({ loseCount: v })} />
       <div className="rule-row">
         <span className="rule-label">Bot</span>
         <div className="stepper" role="group" aria-label="Bot">
           {isHost && (
             <>
-              <button type="button" className="btn" disabled={view.players.length >= MAX_PLAYERS} onClick={() => { sfx('click'); void api.addBot(); }}>
+              <HoldButton
+                disabled={view.players.length >= MAX_PLAYERS}
+                onStep={() => {
+                  const n = useGame.getState().view?.players.length ?? MAX_PLAYERS;
+                  if (n >= MAX_PLAYERS) return false;
+                  sfx('click');
+                  void api.addBot();
+                  return n + 1 < MAX_PLAYERS;
+                }}
+              >
                 + Bot
-              </button>
+              </HoldButton>
               <button
                 type="button"
                 className="btn"
@@ -463,12 +457,71 @@ function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
         </div>
       </div>
       <p className="fine">
-        {hand} carte a testa{aside > 0 ? `, ${aside} ${aside === 1 ? 'messa' : 'messe'} da parte` : ''}. Perde chi ha davanti {lose} carte uguali
-        {view.players.length === 2 ? '. In due non si passa.' : '.'}
-        {r.mode === 'royale' && r.loseCount === null ? ' In Battle Royale il limite segue chi resta (5 uguali quando restate in due).' : ''}
+        {`${hand} carte a testa${aside > 0 ? `, ${aside} ${aside === 1 ? 'messa' : 'messe'} da parte` : ''}. Perde chi ha davanti ${lose} carte uguali${view.players.length === 2 ? '. In due non si passa.' : '.'}${r.mode === 'royale' && r.loseCount === null ? ' In Battle Royale il limite segue chi resta (5 uguali quando restate in due).' : ''}`}
       </p>
     </section>
       )}
     </aside>
+  );
+}
+
+
+/** Un numero con − e +: tenendo premuto continua a scendere o salire finché può. */
+function Stepper({ isHost, label, value, auto, min, max, onSet }: { isHost: boolean; label: string; value: number; auto: boolean; min: number; max: number; onSet: (v: number | null) => void }) {
+  // il valore arriva dal server con un attimo di ritardo: durante la ripetizione conto da qui
+  const target = useRef(value);
+  const holding = useRef(false);
+  if (!holding.current) target.current = value;
+  const step = (d: number) => () => {
+    const next = target.current + d;
+    if (next < min || next > max) {
+      holding.current = false;
+      return false;
+    }
+    holding.current = true;
+    target.current = next;
+    sfx('click');
+    onSet(next);
+    window.addEventListener('pointerup', () => (holding.current = false), { once: true });
+    return next + d >= min && next + d <= max;
+  };
+  return (
+    <div className="rule-row">
+      <span className="rule-label">{label}</span>
+      <div className="stepper" role="group" aria-label={label}>
+        <HoldButton disabled={!isHost || value <= min} label="Meno" onStep={step(-1)}>
+          −
+        </HoldButton>
+        <b className="stepper-value">{value}</b>
+        <HoldButton disabled={!isHost || value >= max} label="Più" onStep={step(1)}>
+          +
+        </HoldButton>
+        <button type="button" className={`btn chip-auto ${auto ? 'is-on' : ''}`} disabled={!isHost} aria-pressed={auto} onClick={() => onSet(null)}>
+          Auto
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Il mio livello in stanza: numero grande, barra e percentuale sotto. */
+function MyLevel() {
+  const { level, into, need } = levelOf(loadXp());
+  const pct = Math.floor((into / need) * 100);
+  return (
+    <section className="my-level" aria-label={`Sei al livello ${level}, ${pct}% verso il prossimo`}>
+      <span className="my-level-num">
+        <small>LV</small>
+        {level}
+      </span>
+      <div className="my-level-bar">
+        <span className="xp-bar">
+          <span style={{ width: `${pct}%` }} />
+        </span>
+        <span className="my-level-pct">
+          {pct}% <small>· {into}/{need} XP</small>
+        </span>
+      </div>
+    </section>
   );
 }
