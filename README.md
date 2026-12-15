@@ -46,6 +46,6 @@ Ogni partita dà esperienza: per aver giocato, per aver vinto, per le risposte g
 ## App per Windows
 
 L'app apre il gioco in una finestra tutta sua e si aggiorna da sola.
-Si scarica dalle [Release](https://github.com/bqit/piattole/releases/latest) (`Piattole Setup x.y.z.exe`). Non è firmata, quindi la prima volta Windows può chiedere «Esegui comunque».
+Si scarica dalle [Release](https://github.com/bqit/piattole/releases/latest) (`Piattole-Setup-x.y.z.exe`). Non è firmata, quindi la prima volta Windows può chiedere «Esegui comunque».
 
 Il gioco è anche in inglese: la lingua si cambia dalle Opzioni.

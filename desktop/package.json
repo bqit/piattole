@@ -24,6 +24,7 @@
       "output": "dist",
       "buildResources": "build"
     },
+    "artifactName": "Piattole-Setup-${version}.${ext}",
     "win": {
       "target": "nsis",
       "icon": "build/icon.png"

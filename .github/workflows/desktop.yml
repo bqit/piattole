@@ -41,6 +41,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').version")
-          gh release create "${GITHUB_REF_NAME}" "dist/Piattole Setup $v.exe" "dist/Piattole Setup $v.exe.blockmap" dist/latest.yml \
+          gh release create "${GITHUB_REF_NAME}" "dist/Piattole-Setup-$v.exe" "dist/Piattole-Setup-$v.exe.blockmap" dist/latest.yml \
             --repo "${GITHUB_REPOSITORY}" --title "Piattole per Windows $v" --latest \
-            --notes "Scarica **Piattole Setup $v.exe** e aprilo. Dopo l'installazione l'app si aggiorna da sola. Non è firmata: la prima volta Windows può chiedere «Esegui comunque»."
+            --notes "Scarica **Piattole-Setup-$v.exe** e aprilo. Dopo l'installazione l'app si aggiorna da sola. Non è firmata: la prima volta Windows può chiedere «Esegui comunque»."
