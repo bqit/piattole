@@ -2403,3 +2403,58 @@ dialog .crt {
   flex-wrap: wrap;
   row-gap: 6px;
 }
+
+/* ---------- tempo del turno ---------- */
+.turn-timer {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--panel-deep) 58%, transparent 60%),
+    conic-gradient(var(--num-good, #7ccf6a) calc(var(--frac) * 360deg), rgb(0 0 0 / 0.35) 0);
+  box-shadow: 0 0 0 3px var(--outline), 0 5px 0 3px var(--outline);
+  pointer-events: none;
+}
+.turn-timer.is-warm {
+  background:
+    radial-gradient(circle, var(--panel-deep) 58%, transparent 60%),
+    conic-gradient(var(--orange) calc(var(--frac) * 360deg), rgb(0 0 0 / 0.35) 0);
+}
+.turn-timer.is-danger {
+  background:
+    radial-gradient(circle, var(--panel-deep) 58%, transparent 60%),
+    conic-gradient(var(--red) calc(var(--frac) * 360deg), rgb(0 0 0 / 0.35) 0);
+  animation: timer-throb 1s ease-in-out infinite;
+}
+.turn-timer b {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--ink);
+  text-shadow: var(--text-drop);
+}
+.turn-timer.is-danger b {
+  animation: pen-pop 0.35s var(--ease-pop) both;
+}
+@keyframes timer-throb {
+  50% { transform: translate(-50%, -50%) scale(1.1); }
+}
+.opp-timer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  width: calc(var(--frac) * 100%);
+  background: var(--card-edge);
+  transition: width 200ms linear;
+  pointer-events: none;
+}
+.opp-timer.is-danger {
+  background: var(--red);
+}

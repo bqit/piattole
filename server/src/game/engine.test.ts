@@ -10,7 +10,7 @@ import {
   setupGame,
   type GameState,
   type Result,
-  alive, giftCard, loseCountNow, mutateCard, stealCard,
+  alive, giftCard, loseCountNow, mutateCard, stealCard, timeoutTurn,
 } from './engine.ts';
 
 /** Rng deterministico (mulberry32). */
@@ -394,5 +394,29 @@ describe('modalità', () => {
     expect(r.value.state.turnPhase).toBe('offer');
     expect(alive(r.value.state)).toEqual(['A', 'B']);
     expect(loseCountNow(r.value.state)).toBe(5);
+  });
+});
+
+describe('tempo scaduto', () => {
+  it('una carta della mano va davanti e tocca a chi siede dopo, anche a turni normali', () => {
+    const s = setupGame(['A', 'B', 'C'], () => 0.3, 0);
+    if (!s.ok) throw new Error(s.error);
+    const r = timeoutTurn(s.value.state, () => 0.1);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.state.penalties.A!.length).toBe(1);
+    expect(r.value.state.hands.A!.length).toBe(s.value.state.hands.A!.length - 1);
+    expect(r.value.state.activePlayerId).toBe('B');
+  });
+  it('se doveva rispondere si prende la carta in viaggio', () => {
+    const s = setupGame(['A', 'B', 'C'], () => 0.3, 0);
+    if (!s.ok) throw new Error(s.error);
+    const card = s.value.state.hands.A![0]!;
+    const o = offerCard(s.value.state, 'A', card.id, 'B', card.animal);
+    if (!o.ok) throw new Error(o.error);
+    const r = timeoutTurn(o.value, () => 0.1);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.state.penalties.B!.map((c) => c.id)).toEqual([card.id]);
+    expect(r.value.state.activePlayerId).toBe('C');
+    expect(r.value.state.transit).toBeNull();
   });
 });

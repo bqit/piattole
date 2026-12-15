@@ -68,6 +68,12 @@ export interface MutatedEvent {
   from: Animal;
   to: Animal;
 }
+export interface TimeoutEvent {
+  playerId: string;
+  /** La carta che gli è finita davanti (null se non aveva carte). */
+  card: Card | null;
+  outId?: string | null;
+}
 export interface GiftedEvent {
   fromId: string;
   toId: string;
@@ -87,7 +93,8 @@ export type GameEvent =
   | ({ type: 'resolved' } & ResolvedEvent)
   | ({ type: 'stolen' } & StolenEvent)
   | ({ type: 'mutated' } & MutatedEvent)
-  | ({ type: 'gifted' } & GiftedEvent);
+  | ({ type: 'gifted' } & GiftedEvent)
+  | ({ type: 'timeout' } & TimeoutEvent);
 
 export interface ServerToClientEvents {
   'state:update': (view: ClientView, event: GameEvent | null) => void;

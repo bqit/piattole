@@ -56,6 +56,13 @@ export interface Room {
   gamesPlayed: number;
   /** Timer della prossima mossa di un bot. */
   botTimer: ReturnType<typeof setTimeout> | null;
+  /** Tempo del turno: allo scadere si gioca al posto di chi è di turno. */
+  turnTimer?: ReturnType<typeof setTimeout> | null;
+  /** Epoch ms in cui scade il turno attuale. */
+  deadline?: number | null;
+  turnMs?: number;
+  /** Il turno a cui si riferisce il timer (giocatore, carta, fase). */
+  timedFor?: string;
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -204,6 +211,7 @@ export function removePlayer(room: Room, playerId: string): boolean {
   // senza persone al tavolo la stanza si chiude, anche se restano dei bot
   if (humans(room).length === 0) {
     if (room.botTimer) clearTimeout(room.botTimer);
+    if (room.turnTimer) clearTimeout(room.turnTimer);
     rooms.delete(room.code);
     return false;
   }

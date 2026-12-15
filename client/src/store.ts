@@ -96,6 +96,8 @@ interface State {
   /** Scritta che "esplode" al centro (dichiarazione, esito). */
   pop: Pop | null;
   said: Said | null;
+  /** Tempo del turno di chi è di turno (performance.now()). */
+  turnClock: { until: number; total: number; playerId: string } | null;
   /** Lampo dello sfondo del colore dell'esito. */
   flash: { at: number; color: 'good' | 'bad' } | null;
   regoleOpen: boolean;
@@ -146,6 +148,7 @@ export const useGame = create<State & Actions>((set, get) => ({
   handSort: 'animal',
   pop: null,
   said: null,
+  turnClock: null,
   flash: null,
   regoleOpen: false,
   toasts: [],

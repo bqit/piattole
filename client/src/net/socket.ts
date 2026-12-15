@@ -128,7 +128,17 @@ export function startNetwork(): void {
   socket.on('disconnect', () => useGame.setState({ connected: false }));
   socket.on('connect_error', () => useGame.setState({ connected: false, resuming: false }));
 
-  socket.on('state:update', (view, event) => enqueue(view, event));
+  socket.on('state:update', (view, event) => {
+    // il conto alla rovescia del turno parte da quando arriva la vista, con l'orologio di questo browser
+    const gm = view.game;
+    useGame.setState({
+      turnClock:
+        gm && gm.timeLeftMs != null && view.phase === 'playing'
+          ? { until: performance.now() + gm.timeLeftMs, total: gm.turnMs, playerId: gm.activePlayerId }
+          : null,
+    });
+    enqueue(view, event);
+  });
   socket.on('chat:history', (m) => g().setChatHistory(m));
   socket.on('chat:message', (m) => {
     g().addChat(m);

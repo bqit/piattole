@@ -62,6 +62,9 @@ export const MODE_HINTS: Record<GameMode, string> = {
   seer: 'Se dici «Non è vero» devi dire anche l’animale vero. Se indovini anche quello, regali in più una carta dalla tua mano.',
   shapeshift: 'Due volte a partita, nel tuo turno, puoi trasformare una carta che hai davanti in un altro animale.',
 };
+/** Tempo per giocare il proprio turno; più corto per chi si è disconnesso. */
+export const TURN_MS = 30_000;
+export const TURN_MS_AWAY = 8_000;
 /** Usi di Ruba / Muta a testa per partita. */
 export const POWERS_PER_GAME = 2;
 

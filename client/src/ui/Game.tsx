@@ -101,6 +101,51 @@ function ClaimBlock({ view }: { view: ClientView }) {
   );
 }
 
+/** Millisecondi rimasti al turno (aggiornati 5 volte al secondo), e di chi è. */
+function useTurnLeft(): { left: number; total: number; playerId: string } | null {
+  const clock = useGame((s) => s.turnClock);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!clock) return;
+    const t = setInterval(() => tick((x) => x + 1), 200);
+    return () => clearInterval(t);
+  }, [clock]);
+  if (!clock) return null;
+  // prima c'è l'animazione: il tempo mostrato parte pieno e scende solo dopo
+  const left = Math.min(clock.total, Math.max(0, clock.until - performance.now()));
+  return { left, total: clock.total, playerId: clock.playerId };
+}
+
+/** Il mio conto alla rovescia: anello accanto alla mano, con i tic negli ultimi secondi. */
+function MyTimer({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  const t = useTurnLeft();
+  const mine = !!t && t.playerId === view.meId && view.phase === 'playing';
+  const secs = t ? Math.ceil(t.left / 1000) : 0;
+  const last = useRef(secs);
+  useEffect(() => {
+    if (!mine) return;
+    if (secs !== last.current && secs > 0) {
+      if (secs === 5) sfx('warn');
+      else if (secs <= 10) sfx('counter_tick', { volume: secs <= 5 ? 1.2 : 0.7, rate: secs <= 5 ? 1.25 : 1 });
+    }
+    last.current = secs;
+  }, [secs, mine]);
+  if (!mine || !t) return null;
+  const frac = t.left / t.total;
+  const tone = secs <= 5 ? 'is-danger' : secs <= 10 ? 'is-warm' : '';
+  return (
+    <p
+      className={`turn-timer ${tone}`}
+      style={{ left: board.play.x + 56, top: board.actions.y + board.actions.h / 2, '--frac': frac } as CSSProperties}
+      role="timer"
+      aria-label={`${secs} secondi per giocare`}
+    >
+      <b key={secs <= 10 ? secs : 'n'}>{secs}</b>
+    </p>
+  );
+}
+
 /** Le mie carte davanti: icone in colonna a sinistra del tavolo, solo gli animali che ho. */
 function MyPenalties({ view }: { view: ClientView }) {
   const board = useGame((s) => s.board);
@@ -247,6 +292,7 @@ function Sidebar({ view }: { view: ClientView }) {
 
 // ---------- avversari ----------
 function Opponents({ view }: { view: ClientView }) {
+  const turnLeft = useTurnLeft();
   const board = useGame((s) => s.board);
   const deal = useGame((s) => !!s.deal);
   const reveal = useGame((s) => s.reveal);
@@ -284,6 +330,7 @@ function Opponents({ view }: { view: ClientView }) {
         if (reveal?.active && reveal.takerId === p.id) counts[reveal.card.animal] = Math.max(0, counts[reveal.card.animal] - 1);
         const shown = ANIMALS.filter((a) => counts[a] > 0);
         const active = deciding === p.id && !deal && !reveal;
+        const timing = !!turnLeft && turnLeft.playerId === p.id && !p.out;
         // la carta che sto per giudicare arriva da qui
         const sender = !!t && !reveal && t.toId === view.meId && t.fromId === p.id;
         const pickable = !!pick && pick.ids.includes(p.id);
@@ -372,6 +419,9 @@ function Opponents({ view }: { view: ClientView }) {
                   </ul>
                 </div>
               </>
+            )}
+            {timing && (
+              <span className={`opp-timer ${turnLeft!.left < 5000 ? 'is-danger' : ''}`} style={{ '--frac': turnLeft!.left / turnLeft!.total } as CSSProperties} aria-hidden="true" />
             )}
             {active && <span className="opp-flag">{t ? 'decide' : 'sceglie'}</span>}
           </li>
@@ -886,6 +936,7 @@ export function GameUI() {
       <Opponents view={view} />
       <CenterPop />
       <MyPenalties view={view} />
+      <MyTimer view={view} />
       <SaidLine view={view} />
       <TurnBanner view={view} />
       <Controls view={view} />

@@ -27,13 +27,15 @@ import {
   type ServerToClientEvents,
   type Session,
   GAME_MODES,
+  TURN_MS,
+  TURN_MS_AWAY,
   MODE_NAMES,
   TURN_ORDER_NAMES,
   type GameMode,
   type TurnOrder,
 } from '@piattole/shared';
 import { decide } from './game/bot.ts';
-import { challenge, giftCard, loseCountNow, mutateCard, offerCard, passCard, peekCard, setupGame, stealCard, type GameState } from './game/engine.ts';
+import { challenge, giftCard, loseCountNow, mutateCard, offerCard, passCard, peekCard, setupGame, stealCard, timeoutTurn, type GameState } from './game/engine.ts';
 import {
   addBot,
   addLog,
@@ -128,6 +130,7 @@ function playing(socket: PSocket): { room: Room; player: RoomPlayer; game: GameS
 
 /** Manda a ciascuno la sua vista, insieme all'evento che l'ha prodotta (se c'è). */
 function broadcast(room: Room, event: GameEvent | null = null): void {
+  scheduleTurnTimer(room, event);
   for (const p of room.players) {
     if (p.socketId) io.to(p.socketId).emit('state:update', buildView(room, p.id), event);
   }
@@ -136,6 +139,74 @@ function broadcast(room: Room, event: GameEvent | null = null): void {
 
 // ---------- bot ----------
 /** Quanto aspetta un bot prima di muovere: il tempo delle animazioni sul client, più una pausa "umana". */
+/** Quanto dura sul client l'animazione dell'evento: il timer del turno parte dopo. */
+function animDelay(event: GameEvent | null): number {
+  if (!event) return 0;
+  switch (event.type) {
+    case 'deal':
+      return 2500 + event.order.length * 60;
+    case 'offered':
+    case 'passed':
+      return 1400;
+    case 'peeked':
+      return 900;
+    case 'resolved':
+      return 3600;
+    case 'stolen':
+    case 'mutated':
+      return 1300;
+    case 'gifted':
+      return 3000;
+    case 'timeout':
+      return 1800;
+  }
+}
+
+/**
+ * Timer del turno: se chi è di turno non gioca (anche perché è uscito o disconnesso), allo scadere
+ * gli finisce davanti una carta e si passa a chi siede dopo. I bot non ne hanno bisogno.
+ */
+function scheduleTurnTimer(room: Room, event: GameEvent | null): void {
+  if (room.turnTimer) clearTimeout(room.turnTimer);
+  room.turnTimer = null;
+  const g = room.game;
+  // dopo «guarda», o per un aggiornamento senza mosse (chat, riconnessioni), il turno è lo stesso: il tempo continua
+  if ((event?.type === 'peeked' || !event) && room.deadline && g && room.timedFor === g.activePlayerId + ':' + g.nextSerial + ':' + g.turnPhase) {
+    const p = room.players.find((x) => x.id === g.activePlayerId);
+    // chi si è disconnesso mentre toccava a lui ha poco tempo
+    if (p && !p.connected && room.deadline - Date.now() > TURN_MS_AWAY) {
+      room.deadline = Date.now() + TURN_MS_AWAY;
+      room.turnMs = TURN_MS_AWAY;
+    }
+    arm(room, g, room.deadline - Date.now());
+    return;
+  }
+  room.deadline = null;
+  if (room.phase !== 'playing' || !g || g.turnPhase === 'over') return;
+  const p = room.players.find((x) => x.id === g.activePlayerId);
+  if (p?.isBot) return;
+  const ms = !p || !p.connected ? TURN_MS_AWAY : TURN_MS;
+  room.turnMs = ms;
+  room.deadline = Date.now() + animDelay(event) + ms;
+  room.timedFor = g.activePlayerId + ':' + g.nextSerial + ':' + g.turnPhase;
+  arm(room, g, room.deadline - Date.now());
+}
+
+function arm(room: Room, g: GameState, ms: number): void {
+  room.turnTimer = setTimeout(() => {
+    room.turnTimer = null;
+    if (!rooms.has(room.code) || room.game !== g || room.phase !== 'playing') return;
+    const r = timeoutTurn(g, rng);
+    if (!r.ok) return;
+    const name = nameOf(room, r.value.playerId);
+    room.game = r.value.state;
+    addLog(room, `Tempo scaduto per ${name}` + (r.value.card ? `: si prende davanti ${ANIMAL_NAMES[r.value.card.animal]}.` : '.'));
+    if (r.value.outId) addLog(room, `${nameOf(room, r.value.outId)} è fuori!`);
+    finishIfOver(room, r.value.state);
+    broadcast(room, { type: 'timeout', playerId: r.value.playerId, card: r.value.card, outId: r.value.outId });
+  }, Math.max(0, ms));
+}
+
 function botDelay(event: GameEvent | null): number {
   const think = 700 + Math.random() * 900;
   if (!event) return think;
@@ -154,6 +225,8 @@ function botDelay(event: GameEvent | null): number {
       return 1300 + think;
     case 'gifted':
       return 3000 + think;
+    case 'timeout':
+      return 1800 + think;
   }
 }
 

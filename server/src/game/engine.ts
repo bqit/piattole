@@ -443,3 +443,39 @@ export function mutateCard(state: GameState, playerId: string, cardId: number, a
   next.powers = { ...next.powers, [playerId]: (next.powers?.[playerId] ?? 1) - 1 };
   return ok({ state: next, from: card.animal });
 }
+
+/**
+ * Tempo scaduto: chi doveva giocare si prende davanti una carta (quella in viaggio se doveva rispondere,
+ * altrimenti una a caso dalla sua mano) e il turno passa a chi siede dopo, in qualunque modalità.
+ */
+export function timeoutTurn(state: GameState, rng: Rng): Result<{ state: GameState; playerId: string; card: Card | null; outId: string | null }> {
+  if (state.turnPhase === 'over') return fail('La partita è finita.');
+  const id = state.activePlayerId;
+  const next = clone(state);
+  let card: Card | null = null;
+  if (next.turnPhase === 'respond' && next.transit) {
+    card = next.transit.card;
+    next.transit = null;
+  } else {
+    const h = hand(next, id);
+    if (h.length) card = h.splice(Math.floor(rng() * h.length), 1)[0] as Card;
+  }
+  next.gift = null;
+  let outId: string | null = null;
+  if (card) {
+    penalties(next, id).push(card);
+    const r = checkTaker(next, id, card.animal);
+    if (r.over) return ok({ state: next, playerId: id, card, outId: null });
+    outId = r.outId;
+  }
+  next.turnPhase = 'offer';
+  // il turno passa a chi siede dopo, anche se lui è appena uscito
+  let starter = nextAlive(next, id);
+  for (let guard = 0; guard < next.playerIds.length; guard++) {
+    next.activePlayerId = starter;
+    if (hand(next, starter).length > 0) break;
+    if (lose(next, starter, 'empty-hand', null)) break;
+    starter = nextAlive(next, starter);
+  }
+  return ok({ state: next, playerId: id, card, outId });
+}

@@ -90,6 +90,10 @@ export interface ClientView {
     passAllowed: boolean;
     mode: import('./rules.ts').GameMode;
     turnOrder: import('./rules.ts').TurnOrder;
+    /** Millisecondi rimasti per il turno, misurati quando il server ha mandato la vista (null: nessun timer). */
+    timeLeftMs: number | null;
+    /** Durata intera del turno, per disegnare il conto alla rovescia. */
+    turnMs: number;
     /** Veggente: chi deve regalare una carta e a chi. */
     gift: { fromId: string; toId: string } | null;
     transit: TransitView | null;

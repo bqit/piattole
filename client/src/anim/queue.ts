@@ -224,6 +224,16 @@ function apply(item: Item, skip: boolean): number {
       ms = 1500 * ts;
       break;
     }
+    case 'timeout': {
+      g.setView(view);
+      const mine = event.playerId === view.meId;
+      sfx(mine ? 'wrong' : 'penalty');
+      const who = mine ? 'TEMPO SCADUTO!' : `${playerName(view, event.playerId).toUpperCase()}: TEMPO SCADUTO`;
+      showPop(event.card ? `${who}\n${mine ? 'TI PRENDI' : 'SI PRENDE'} ${ANIMAL_NAMES[event.card.animal].toUpperCase()}` : who, mine ? 'bad' : 'info', event.card?.animal);
+      ms = 1800 * ts;
+      if (event.outId) later(ms - 100, () => showOut(view, event.outId!));
+      break;
+    }
     case 'gifted': {
       g.setView(view);
       sfx('card_pass');
