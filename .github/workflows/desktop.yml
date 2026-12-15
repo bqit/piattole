@@ -32,6 +32,15 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           [ "desktop-v$v" = "${GITHUB_REF_NAME}" ] || { echo "Il tag ${GITHUB_REF_NAME} non corrisponde alla versione $v"; exit 1; }
-      - run: npx electron-builder --win --publish always
+      - run: npx electron-builder --win --publish never
+      # la Release va sul tag desktop-v<versione>: l'app legge latest.yml da qui per aggiornarsi
+      - name: Pubblica la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release create "${GITHUB_REF_NAME}" "dist/Piattole Setup $v.exe" "dist/Piattole Setup $v.exe.blockmap" dist/latest.yml \
+            --repo "${GITHUB_REPOSITORY}" --title "Piattole per Windows $v" --latest \
+            --notes "Scarica **Piattole Setup $v.exe** e aprilo. Dopo l'installazione l'app si aggiorna da sola. Non è firmata: la prima volta Windows può chiedere «Esegui comunque»."

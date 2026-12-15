@@ -38,7 +38,8 @@
         "provider": "github",
         "owner": "bqit",
         "repo": "piattole",
-        "releaseType": "release"
+        "releaseType": "release",
+        "vPrefixedTagName": false
       }
     ]
   },
