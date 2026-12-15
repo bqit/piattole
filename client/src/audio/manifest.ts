@@ -96,12 +96,10 @@ const SPECS = {
   // ---- interfaccia ----
   ui_hover: s('ui', 0.25, 0.22, [
     'very soft tiny UI blip, muted',
-    'subtle wooden tick, very short',
     'soft muted pop, tiny UI hover',
   ], { pitch: 0.06, gap: 60 }),
   button_press: s('ui', 0.25, 0.6, [
     'chunky arcade button click, plastic, satisfying',
-    'retro arcade button press, punchy click',
     'thick plastic button clack, short',
   ], { pitch: 0.05 }),
   ui_open: s('ui', 0.4, 0.55, ['UI panel sliding open, soft paper whoosh with a click']),
@@ -174,7 +172,7 @@ export const MUSIC: Record<MusicName, MusicDef> = {
   },
   game_loop: {
     name: 'game_loop',
-    seconds: 120,
+    seconds: 355, // originale + passata filtrata (sezione più cupa) + originale: le giunzioni cadono sul punto di loop
     loop: true,
     prompt:
       'same hypnotic psychedelic card-game groove, slightly more driving, detuned organ melody with call and response, pulsing analog bass, steady swung drums, subtle vinyl crackle, tense but playful, 96 BPM, minor key, seamless loop, instrumental',

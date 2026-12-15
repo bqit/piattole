@@ -1,5 +1,24 @@
 # Piattole
 
+> Un gioco nato per passatempo, fatto tra amici e costruito insieme all'IA. Si gioca nel browser su https://piattole.onrender.com
+
+## Com'è il gioco
+
+Piattole è un gioco di carte di bluff per **2–8 giocatori**. Il mazzo ha otto bestiacce: scarafaggio, pipistrello, rospo, ratto, mosca, cimice, scorpione e ragno, e il tavolo è in stile bisca a 8 bit, con un leggero effetto CRT.
+
+- Quando tocca a te passi una carta coperta a un altro giocatore e dichiari che animale è: puoi dire la verità o bluffare.
+- Chi la riceve risponde **È vero** o **Non è vero**, oppure la guarda e la **passa** a qualcun altro con una nuova dichiarazione.
+- Chi sbaglia si tiene la carta scoperta davanti a sé. Chi accumula troppe carte dello stesso animale perde.
+- Modalità: **Classica**, **Battle Royale** (si resta in gioco finché ne rimane uno, con il mazzo infinito e i KO), **Rubacarta**, **Veggente** e **Mutaforma**.
+- Stanze con codice, bot di tre livelli, chat con reazioni, livelli ed esperienza, italiano e inglese.
+
+| Lobby | In partita |
+| --- | --- |
+| ![Lobby con le regole](docs/screenshots/readme/lobby.png) | ![Una carta in gioco](docs/screenshots/readme/risposta.png) |
+| ![Battle Royale](docs/screenshots/readme/royale.png) | ![Fine partita](docs/screenshots/readme/fine.png) |
+
+---
+
 Gioco di carte di bluff multigiocatore, **da 2 a 8 giocatori**, in stile bisca a 8 bit: tavolo piatto, font pixel,
 sfondo di vernice che gira e un leggero effetto CRT.
 Stack: React 19 + Vite + three.js (@react-three/fiber, camera ortografica) + zustand per il client, Node + Socket.IO per il server, TypeScript strict ovunque.

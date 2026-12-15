@@ -23,7 +23,9 @@ function update(view: ClientView | null, prev: ClientView | null, over: boolean)
   if (!view || view.phase === 'lobby') setMusic('menu_loop');
   else if (view.phase === 'over' && over) setMusic('gameover_sting');
   else if (view.phase === 'playing' || view.phase === 'over') {
-    const tense = view.players.some((p) => atRisk(view, p.id));
+    // la tensione la sente solo chi è a una carta dalla sconfitta (e non è già fuori)
+    const meP = view.players.find((p) => p.id === view.meId);
+    const tense = view.phase === 'playing' && !!meP && !meP.out && atRisk(view, view.meId);
     setMusic(tense ? 'tension_loop' : 'game_loop');
   }
 

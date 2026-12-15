@@ -144,21 +144,6 @@ export function SettingsDialog() {
         </div>
       </fieldset>
 
-      <section className="set-group" aria-labelledby="keys-title">
-        <h3 id="keys-title" className="legend-like">
-          Tasti
-        </h3>
-        <dl className="keys">
-          <dt>← →</dt>
-          <dd>scegli una carta della mano</dd>
-          <dt>1 … 8</dt>
-          <dd>scegli l’animale da dire</dd>
-          <dt>Invio, Esc</dt>
-          <dd>conferma, annulla</dd>
-          <dt>V, F, P</dt>
-          <dd>è vero, non è vero, passa</dd>
-        </dl>
-      </section>
       <p className="fine">Restano salvate in questo browser.</p>
       </div>
     </dialog>

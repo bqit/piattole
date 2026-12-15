@@ -2910,9 +2910,8 @@ html.has-crt-cursor * {
 
 .my-ko-wrap {
   position: absolute;
-  left: calc(100% + 14px);
-  top: 50%;
   transform: translateY(-50%);
+  pointer-events: none;
   font-size: 0;
 }
 .my-ko-wrap .ko-tag { font-size: 18px; }
@@ -2934,4 +2933,56 @@ html.has-crt-cursor * {
   width: 5.5em;
   text-align: center;
   line-height: 1;
+}
+
+.watching {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  line-height: 1;
+  color: #a9a9a2;
+  text-shadow: var(--text-outline);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* l'animale che mi sta per far perdere: trema appena */
+.my-pen.is-danger img,
+.my-pen.is-danger b {
+  animation: pen-shiver 0.5s ease-in-out infinite !important;
+}
+@keyframes pen-shiver {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-1.5px, 0.5px) rotate(-3deg); }
+  50% { transform: translate(1px, -0.5px) rotate(2deg); }
+  75% { transform: translate(1.5px, 0.5px) rotate(-1deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-pen.is-danger img, .my-pen.is-danger b { animation: none !important; }
+}
+
+.btn-sub {
+  display: block;
+  font-size: 0.5em;
+  line-height: 1;
+  margin-top: 2px;
+  opacity: 0.9;
+}
+.rules-mode {
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 2px dashed var(--panel-line);
+}
+.rules-mode ul {
+  margin: var(--s2) 0 0;
+  padding-left: 1.2em;
+}
+.btn:has(> .btn-sub) {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+}
+.btn > .btn-sub {
+  font-size: 11px;
+  letter-spacing: 0;
+  white-space: nowrap;
 }

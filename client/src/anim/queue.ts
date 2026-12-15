@@ -113,6 +113,9 @@ function apply(item: Item, skip: boolean): number {
 
   if (skip || !event) {
     g.setView(view);
+    // rientrati (ricarica, cambio lingua) mentre una carta è in gioco: la dichiarazione torna a schermo
+    const t = view.phase === 'playing' ? view.game?.transit : null;
+    if (t && !useGame.getState().pop) showPop(claimPhrase(t.claim).toUpperCase(), 'claim', t.claim, { sticky: true });
     if (skip) useGame.setState({ snapUntil: now + 250, deal: null, reveal: null, move: null });
     afterEffects(prev, view, 0, skip);
     return 0;
@@ -221,7 +224,6 @@ function apply(item: Item, skip: boolean): number {
           const had = new Set((prev?.myHand ?? []).map((c) => c.id));
           const drawn = event.drawerId === me ? view.myHand.filter((c) => !had.has(c.id)).at(-1) : undefined;
           useGame.setState({ draw: { cardId: drawn?.id, playerId: event.drawerId, at: now + ms - 250 } });
-          if (event.drawerId === me) later(ms - 250, () => useGame.getState().toast('Hai vinto lo scontro: peschi una carta.', 'info'));
         }
       }
       break;
@@ -291,7 +293,7 @@ function apply(item: Item, skip: boolean): number {
 function showOut(view: ClientView, id: string): void {
   knockOut(id);
   sfx('player_out', { volume: id === view.meId ? 1.2 : 0.9 });
-  showPop(id === view.meId ? 'SEI FUORI!' : `${playerName(view, id).toUpperCase()} È FUORI!`, id === view.meId ? 'bad' : 'info');
+  if (id !== view.meId) showPop(`${playerName(view, id).toUpperCase()} È FUORI!`, 'info');
   if (id === view.meId && view.phase === 'playing') {
     // la partita va avanti senza di me: subito il risultato e l'esperienza
     later(900, () => {

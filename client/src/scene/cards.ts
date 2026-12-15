@@ -94,7 +94,7 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
   };
 
   // Carte messe da parte: un mucchietto coperto accanto al mazzo.
-  for (let i = 0; i < game.removedCount; i++) {
+  for (let i = 0; i < (game.mode === 'royale' ? 0 : game.removedCount); i++) {
     out.push({
       key: `aside-${i}`,
       face: null,
@@ -119,10 +119,7 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
 
   // Battle royale: il mazzo infinito al posto del mazzo, da cui pesca chi vince lo scontro.
   const draw = useGame.getState().draw;
-  if (game.mode === 'royale' && !deal) {
-    for (let i = 0; i < 4; i++) {
-      out.push({ key: `inf-${i}`, face: null, faceUp: false, z: 20 + i, pose: { x: deck.x + i * 0.6, y: deck.y - i * 1.6, rot: ((i % 2) - 0.5) * 0.03, w: board.deck.cardW } });
-    }
+  if (game.mode === 'royale') {
     if (draw && draw.playerId !== me) {
       out.push({
         key: `draw-${draw.at}`,

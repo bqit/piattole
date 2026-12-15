@@ -158,6 +158,17 @@ function MyTimer({ view }: { view: ClientView }) {
   );
 }
 
+/** Battle Royale: i miei KO in basso a sinistra, accanto al timer. */
+function MyKills({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  if (view.game?.mode !== 'royale') return null;
+  return (
+    <span className="my-ko-wrap" style={{ left: board.play.x + 120, top: board.actions.y + board.actions.h / 2 }}>
+      <KillTag kills={view.players.find((p) => p.id === view.meId)?.kills ?? 0} />
+    </span>
+  );
+}
+
 /** Le mie carte davanti: icone in colonna a sinistra del tavolo, solo gli animali che ho. */
 function MyPenalties({ view }: { view: ClientView }) {
   const board = useGame((s) => s.board);
@@ -229,10 +240,12 @@ function InfoBlock({ view }: { view: ClientView }) {
           <dt>In mano</dt>
           <dd>{view.myHand.length}</dd>
         </div>
-        <div>
-          <dt>Da parte</dt>
-          <dd>{view.game?.removedCount ?? setAsideCountFor(n)}</dd>
-        </div>
+        {view.game?.mode !== 'royale' && (
+          <div>
+            <dt>Da parte</dt>
+            <dd>{view.game?.removedCount ?? setAsideCountFor(n)}</dd>
+          </div>
+        )}
         <div>
           <dt>Stanza</dt>
           <dd translate="no">{view.roomCode}</dd>
@@ -281,11 +294,12 @@ function LeaveButton({ view }: { view: ClientView }) {
       className={`btn tiny ${confirm ? 'red' : 'slate'}`}
       onClick={() => {
         if (view.phase === 'playing' && !confirm) return setConfirm(true);
+        // chi è già fuori sta solo guardando: niente sconfitta da annunciare
         sfx('click');
         void api.leave();
       }}
     >
-      {confirm ? 'Sicuro? Perdi' : 'Esci'}
+      {confirm ? (view.players.find((p) => p.id === view.meId)?.out ? 'Sicuro?' : 'Sicuro? Perdi') : 'Esci'}
     </button>
   );
 }
@@ -307,6 +321,7 @@ function Sidebar({ view }: { view: ClientView }) {
           }}
         >
           Regole
+          <small className="btn-sub">{MODE_NAMES[view.rules.mode]}</small>
         </button>
         <button
           type="button"
@@ -787,7 +802,7 @@ function Controls({ view }: { view: ClientView }) {
           {power === 'mutate' ? 'Annulla' : `Muta (${powers})`}
         </Act>
       )}
-      <SortButton />
+      {view.players.find((p) => p.id === view.meId)?.out ? <p className="watching">STAI GUARDANDO</p> : <SortButton />}
     </>
   );
   const answering = responding && !passing;
@@ -941,11 +956,6 @@ function HandCount({ view }: { view: ClientView }) {
     <p className="hand-count" style={{ left: x, top: board.hand.y + board.hand.cardH / 2 + 4 }}>
       <b>{view.myHand.length}</b>
       <span className="sr-only"> carte in mano</span>
-      {view.game?.mode === 'royale' && (
-        <span className="my-ko-wrap">
-          <KillTag kills={view.players.find((p) => p.id === view.meId)?.kills ?? 0} />
-        </span>
-      )}
     </p>
   );
 }
@@ -965,7 +975,7 @@ function InfiniteDeck({ view }: { view: ClientView }) {
 function AsideCount({ view }: { view: ClientView }) {
   const board = useGame((s) => s.board);
   const n = view.game?.removedCount ?? 0;
-  if (!n) return null;
+  if (!n || view.game?.mode === 'royale') return null;
   const h = (board.deck.cardW * 88) / 63;
   return (
     <p className="aside-count" style={{ left: board.aside.x, top: board.aside.y + h / 2 + 6 }}>
@@ -999,6 +1009,7 @@ export function GameUI() {
       <CenterPop />
       <MyPenalties view={view} />
       <MyTimer view={view} />
+      <MyKills view={view} />
       <SaidLine view={view} />
       <TurnBanner view={view} />
       <Controls view={view} />
@@ -1041,9 +1052,35 @@ function AudioNotice() {
 }
 
 // ---------- regole ----------
+const RULES_BY_MODE: Record<string, string[]> = {
+  "classic": [
+    "Il primo che raccoglie troppe carte uguali perde: la partita finisce lì."
+  ],
+  "royale": [
+    "Chi perde esce dal tavolo; si gioca finché ne resta uno solo, che vince.",
+    "Non ci sono carte da parte: il mazzo è infinito.",
+    "Chi vince lo scontro pesca una carta dal mazzo infinito, dopo che la carta è stata girata.",
+    "Se tocca a te e non hai carte, peschi invece di perdere.",
+    "Le carte uguali per perdere si adattano a quanti restano.",
+    "Ogni giocatore fatto fuori vale un KO per chi ha vinto lo scontro."
+  ],
+  "steal": [
+    "Due volte a partita, nel tuo turno, puoi rubare una carta a caso dalla mano di un avversario."
+  ],
+  "seer": [
+    "Se dici «Non è vero» devi dire anche l’animale vero.",
+    "Se indovini anche quello, regali in più una carta dalla tua mano."
+  ],
+  "shapeshift": [
+    "Due volte a partita, nel tuo turno, puoi trasformare una carta che hai davanti in un altro animale."
+  ]
+};
+
 export function RulesDialog() {
   const open = useGame((s) => s.regoleOpen);
   const players = useGame((s) => s.view?.players.length ?? 4);
+  const mode = useGame((s) => s.view?.rules.mode ?? 'classic');
+  const turnOrder = useGame((s) => s.view?.rules.turnOrder ?? 'taker');
   const [el, setEl] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
     if (!el) return;
@@ -1067,7 +1104,7 @@ export function RulesDialog() {
       <div className="crt" aria-hidden="true" />
       <header className="dialog-head">
         <h2 id="rules-title" className="d-title">
-          Regole
+          Regole · {MODE_NAMES[mode]}
         </h2>
         <button type="button" className="btn tiny slate" onClick={close}>
           Chiudi
@@ -1111,6 +1148,15 @@ export function RulesDialog() {
         </p>
       </div>
       )}
+      <section className="rules-mode">
+        <h3 className="legend-like">Modalità: {MODE_NAMES[mode]}</h3>
+        <ul>
+          {(RULES_BY_MODE[mode] ?? []).map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+          <li>{turnOrder === 'rotate' ? 'Il turno passa in giro a ogni giocatore, a prescindere da chi prende la carta.' : 'Chi prende una carta comincia il turno dopo.'}</li>
+        </ul>
+      </section>
       </div>
     </dialog>
   );

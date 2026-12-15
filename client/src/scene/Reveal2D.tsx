@@ -294,7 +294,9 @@ export function Deck() {
       const dealing = Math.max(0, t - RIFFLE);
       left = Math.max(0, Math.round(total * (1 - dealing / Math.max(0.1, total * 0.075 + 0.2))));
     } else if (view?.game) left = 0;
-    const layers = deal ? Math.min(DECK_LAYERS, Math.ceil(left / 4)) : 0;
+    // Battle Royale: le carte sono infinite, il mazzo resta pieno per tutta la partita
+    const endless = view?.game?.mode === 'royale';
+    const layers = endless ? DECK_LAYERS : deal ? Math.min(DECK_LAYERS, Math.ceil(left / 4)) : 0;
     grp.visible = layers > 0;
     grp.scale.setScalar(pop);
     grp.children.forEach((c, i) => {
