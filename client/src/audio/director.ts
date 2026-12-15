@@ -25,7 +25,11 @@ function update(view: ClientView | null, prev: ClientView | null, over: boolean)
   else if (view.phase === 'playing' || view.phase === 'over') {
     // la tensione la sente solo chi è a una carta dalla sconfitta (e non è già fuori)
     const meP = view.players.find((p) => p.id === view.meId);
-    const tense = view.phase === 'playing' && !!meP && !meP.out && atRisk(view, view.meId);
+    // da eliminato si ascolta la colonna sonora di chi è messo peggio tra chi gioca ancora
+    const tense =
+      view.phase === 'playing' &&
+      !!meP &&
+      (meP.out ? view.players.some((p) => !p.out && atRisk(view, p.id)) : atRisk(view, view.meId));
     setMusic(tense ? 'tension_loop' : 'game_loop');
   }
 

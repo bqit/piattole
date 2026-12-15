@@ -116,7 +116,7 @@ function apply(item: Item, skip: boolean): number {
     // rientrati (ricarica, cambio lingua) mentre una carta è in gioco: la dichiarazione torna a schermo
     const t = view.phase === 'playing' ? view.game?.transit : null;
     if (t && !useGame.getState().pop) showPop(claimPhrase(t.claim).toUpperCase(), 'claim', t.claim, { sticky: true });
-    if (skip) useGame.setState({ snapUntil: now + 250, deal: null, reveal: null, move: null });
+    if (skip) useGame.setState({ snapUntil: now + 250, deal: null, reveal: null, move: null, killHold: {} });
     afterEffects(prev, view, 0, skip);
     return 0;
   }
@@ -125,6 +125,15 @@ function apply(item: Item, skip: boolean): number {
   const outId = 'outId' in event ? event.outId : null;
   if (outId) useGame.setState((st) => ({ outPending: [...st.outPending, outId] }));
   if (outId && outId === view.meId && view.phase === 'playing') useGame.setState({ ghostHand: prev?.myHand ?? [] });
+  // chi ha fatto il KO: il suo contatore resta indietro finché il KO non suona
+  if (prev) {
+    const hold: Record<string, number> = {};
+    for (const p of view.players) {
+      const before = prev.players.find((x) => x.id === p.id)?.kills ?? 0;
+      if ((p.kills ?? 0) > before) hold[p.id] = before;
+    }
+    if (Object.keys(hold).length) useGame.setState((st) => ({ killHold: { ...st.killHold, ...hold } }));
+  }
   switch (event.type) {
     case 'deal': {
       // prima lo stato dell'animazione, poi la vista: le carte nascono già sapendo da dove partire
@@ -292,6 +301,7 @@ function apply(item: Item, skip: boolean): number {
 /** Battle Royale: qualcuno esce dal tavolo (KO sull'etichetta, poi si sbiadisce). */
 function showOut(view: ClientView, id: string): void {
   knockOut(id);
+  useGame.setState({ killHold: {} });
   sfx('player_out', { volume: id === view.meId ? 1.2 : 0.9 });
   if (id !== view.meId) showPop(`${playerName(view, id).toUpperCase()} È FUORI!`, 'info');
   if (id === view.meId && view.phase === 'playing') {
@@ -360,6 +370,9 @@ function afterEffects(prev: ClientView | null, view: ClientView, delay: number, 
     later(delay, () => {
       useGame.setState({ over: { startAt: performance.now(), loserId }, overPending: false });
       if (!skip && !view.result?.winnerId) knockOut(loserId);
+      // il KO suona in ogni modalità, anche sull'ultimo eliminato del Battle Royale
+      if (!skip) sfx('player_out', { volume: loserId === me ? 1.2 : 0.9 });
+      useGame.setState({ killHold: {} });
       const lost = view.result?.winnerId ? view.result.winnerId !== me : loserId === me;
       // chi era già uscito ha già avuto la sua esperienza e il suo suono
       const wasOut = useGame.getState().outScreen !== null;

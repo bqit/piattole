@@ -92,7 +92,7 @@ const at = (p) => p.evaluate(() => {
 
 
 const MODE = process.env.MODE ?? 'seer';
-const MODE_LABEL = { classic: 'Classica', royale: 'Battle Royale', steal: 'Rubacarta', seer: 'Veggente', shapeshift: 'Mutaforma' }[MODE];
+const MODE_LABEL = { classic: L('Classica', 'Classic'), royale: 'Battle Royale', steal: L('Rubacarta', 'Card Thief'), seer: L('Veggente', 'Seer'), shapeshift: L('Mutaforma', 'Shapeshifter') }[MODE];
 const BOTS = MODE === 'royale' ? 3 : 2;
 const seen = new Set();
 const once = async (page, key, name, sel) => {

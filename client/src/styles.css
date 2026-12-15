@@ -2986,3 +2986,39 @@ html.has-crt-cursor * {
   letter-spacing: 0;
   white-space: nowrap;
 }
+
+.my-ko-wrap {
+  transition: left 0.35s var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-ko-wrap { transition: none; }
+}
+
+.turn-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 6px 10px 8px;
+  list-style: none;
+  font-size: var(--fs-xs);
+}
+.turn-order li {
+  padding: 1px 6px;
+  border: 2px solid var(--outline);
+  border-left: 5px solid var(--seat);
+  border-radius: 4px;
+  background: var(--panel-deep);
+  color: var(--ink-dim);
+  transition: transform 0.25s var(--ease-pop), color 0.25s;
+}
+.turn-order li + li::before {
+  content: none;
+}
+.turn-order li.is-now {
+  transform: scale(1.18);
+  margin: 0 6px;
+  color: var(--card-edge);
+  text-shadow: 0 2px 0 var(--outline);
+}

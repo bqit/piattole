@@ -104,6 +104,10 @@ interface State {
   /** Battle royale: la carta pescata dal mazzo infinito, che arriva solo dopo l'esito. */
   /** Battle royale, sono fuori ma la partita continua: pannello «HAI PERSO» a schermo o nascosto per guardare. */
   outScreen: 'shown' | 'hidden' | null;
+  /** Il mio conto alla rovescia è a schermo (il contatore KO gli fa posto). */
+  timerOn: boolean;
+  /** KO ancora da mostrare: il numero sale solo quando suona il KO dell'avversario. */
+  killHold: Record<string, number>;
   /** La mano che avevo quando sono uscito: resta sul tavolo finché non scelgo di guardare. */
   ghostHand: Card[];
   draw: { cardId?: number; playerId: string; at: number } | null;
@@ -169,6 +173,8 @@ export const useGame = create<State & Actions>((set, get) => ({
   steal: null,
   draw: null,
   outScreen: null,
+  timerOn: false,
+  killHold: {},
   ghostHand: [],
   koIds: [],
   xpRun: { guess: 0, fool: 0, survive: 0 },

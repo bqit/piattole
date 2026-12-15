@@ -69,7 +69,26 @@ function TurnBlock({ view }: { view: ClientView }) {
       <p className="blk-body turn-sub" role="status" aria-live="polite">
         {status.text}
       </p>
+      {g.turnOrder === 'rotate' && view.phase === 'playing' && <TurnOrder view={view} />}
     </section>
+  );
+}
+
+/** A turni: l'ordine di gioco a partire da chi ha il turno, che è un poco più grande. */
+function TurnOrder({ view }: { view: ClientView }) {
+  const g = view.game!;
+  const current = g.transit ? g.transit.originalOffererId : g.activePlayerId;
+  const alive = view.players.filter((p) => !p.out);
+  const at = Math.max(0, alive.findIndex((p) => p.id === current));
+  const order = [...alive.slice(at), ...alive.slice(0, at)];
+  return (
+    <ol className="turn-order" aria-label="Ordine dei turni">
+      {order.map((p) => (
+        <li key={p.id} className={p.id === current ? 'is-now' : ''} style={{ '--seat': seatColor(p.color) } as CSSProperties}>
+          {p.id === view.meId ? 'Tu' : p.name}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -143,7 +162,12 @@ function MyTimer({ view }: { view: ClientView }) {
     }
     last.current = secs;
   }, [secs, mine, armed]);
-  if (!mine || !t || !armed) return null;
+  const on = mine && !!t && armed;
+  useEffect(() => {
+    if (useGame.getState().timerOn !== on) useGame.setState({ timerOn: on });
+  }, [on]);
+  useEffect(() => () => useGame.setState({ timerOn: false }), []);
+  if (!on) return null;
   const frac = t.left / t.total;
   const tone = secs <= 5 ? 'is-danger' : secs <= 10 ? 'is-warm' : '';
   return (
@@ -161,10 +185,13 @@ function MyTimer({ view }: { view: ClientView }) {
 /** Battle Royale: i miei KO in basso a sinistra, accanto al timer. */
 function MyKills({ view }: { view: ClientView }) {
   const board = useGame((s) => s.board);
+  const timerOn = useGame((s) => s.timerOn);
+  const hold = useGame((s) => s.killHold[view.meId]);
   if (view.game?.mode !== 'royale') return null;
+  // senza timer sta al suo posto; quando il timer compare scivola a destra
   return (
-    <span className="my-ko-wrap" style={{ left: board.play.x + 120, top: board.actions.y + board.actions.h / 2 }}>
-      <KillTag kills={view.players.find((p) => p.id === view.meId)?.kills ?? 0} />
+    <span className="my-ko-wrap" style={{ left: board.play.x + (timerOn ? 100 : 28), top: board.actions.y + board.actions.h / 2 }}>
+      <KillTag kills={hold ?? view.players.find((p) => p.id === view.meId)?.kills ?? 0} />
     </span>
   );
 }
@@ -345,6 +372,7 @@ function Opponents({ view }: { view: ClientView }) {
   const turnLeft = useTurnLeft();
   const koIds = useGame((s) => s.koIds);
   const outPending = useGame((s) => s.outPending);
+  const killHold = useGame((s) => s.killHold);
   const board = useGame((s) => s.board);
   const deal = useGame((s) => !!s.deal);
   const reveal = useGame((s) => s.reveal);
@@ -472,7 +500,7 @@ function Opponents({ view }: { view: ClientView }) {
                     )}
                   </ul>
                   <span className="opp-badges">
-                    {view.game?.mode === 'royale' && <KillTag kills={p.kills ?? 0} />}
+                    {view.game?.mode === 'royale' && <KillTag kills={killHold[p.id] ?? p.kills ?? 0} />}
                     {!p.isBot && <LevelTag level={p.level} />}
                   </span>
                 </div>
