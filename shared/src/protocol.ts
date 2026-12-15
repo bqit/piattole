@@ -56,6 +56,8 @@ export interface ResolvedEvent {
   bonus?: boolean;
   /** Battle Royale: chi è uscito con questa carta. */
   outId?: string | null;
+  /** Battle Royale: chi ha vinto lo scontro e pesca una carta in più. */
+  drawerId?: string | null;
 }
 
 export interface StolenEvent {
@@ -123,6 +125,8 @@ export interface ClientToServerEvents {
   'card:steal': (p: { fromId: string }, ack: Ack) => void;
   'card:mutate': (p: { cardId: number; animal: Animal }, ack: Ack) => void;
   'card:gift': (p: { cardId: number }, ack: Ack) => void;
+  /** Il livello del giocatore, mandato dal suo browser all'ingresso e quando sale. */
+  'player:level': (p: { level: number }) => void;
   'chat:send': (p: { text: string }, ack: Ack) => void;
   'chat:react': (p: { reaction: ReactionId }, ack: Ack) => void;
 }

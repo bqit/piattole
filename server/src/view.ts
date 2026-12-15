@@ -20,6 +20,7 @@ export function buildView(room: Room, playerId: string): ClientView {
     penalties: g?.penalties[p.id]?.map((c) => ({ ...c })) ?? [],
     isBot: p.isBot ?? false,
     wins: p.wins ?? 0,
+    level: p.isBot ? (room.rules.botLevel === 'easy' ? 3 : room.rules.botLevel === 'normal' ? 9 : 18) : (p.level ?? 1),
     out: !!g && (g.eliminated ?? []).includes(p.id),
     powers: g?.powers?.[p.id] ?? 0,
   }));

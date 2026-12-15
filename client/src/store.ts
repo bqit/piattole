@@ -96,6 +96,13 @@ interface State {
   /** Scritta che "esplode" al centro (dichiarazione, esito). */
   pop: Pop | null;
   said: Said | null;
+  /** Chi sta uscendo: l'etichetta resta piena finché la carta non arriva, poi fa il KO e si sbiadisce. */
+  outPending: string[];
+  koIds: string[];
+  /** Conteggi della partita in corso per l'esperienza. */
+  xpRun: { guess: number; fool: number; survive: number };
+  /** Esperienza guadagnata a fine partita, per la schermata finale. */
+  xpResult: { lines: { label: string; xp: number }[]; before: number; after: number } | null;
   /** Tempo del turno di chi è di turno (performance.now()). */
   turnClock: { until: number; total: number; playerId: string } | null;
   /** Lampo dello sfondo del colore dell'esito. */
@@ -148,6 +155,10 @@ export const useGame = create<State & Actions>((set, get) => ({
   handSort: 'animal',
   pop: null,
   said: null,
+  outPending: [],
+  koIds: [],
+  xpRun: { guess: 0, fool: 0, survive: 0 },
+  xpResult: null,
   turnClock: null,
   flash: null,
   regoleOpen: false,

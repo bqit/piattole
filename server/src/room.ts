@@ -38,6 +38,7 @@ export interface RoomPlayer {
   isBot: boolean;
   /** Partite vinte in questa stanza. */
   wins: number;
+  level?: number;
 }
 
 export interface Room {
@@ -120,6 +121,7 @@ export function newPlayer(name: string, socketId: string, color = 0): RoomPlayer
     lastChatAt: 0,
     isBot: false,
     wins: 0,
+    level: 1,
   };
 }
 

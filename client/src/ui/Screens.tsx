@@ -283,6 +283,7 @@ export function Lobby() {
                   <Swatch color={p.color} />
                   {p.name}
                   {p.id === view.meId && <span className="seat-you"> (tu)</span>}
+                  <span className="lv-badge" title={`Livello ${p.level}`}>{p.level}</span>
                   {p.isBot && <span className="seat-tag">bot</span>}
                   {view.gamesPlayed > 0 && <span className="wins-badge" title="Partite vinte">{p.wins}</span>}
                 </span>

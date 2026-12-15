@@ -14,6 +14,8 @@ import {
   type GameEvent,
 } from '@piattole/shared';
 import { sfx } from '../audio/sfx.ts';
+import { addXp, levelOf, XP } from '../progress.ts';
+import { sendLevel } from '../net/socket.ts';
 import { reduced, timeScale } from '../settings.ts';
 import { isMyGiftTurn, isMyOfferTurn, isMyResponse, playerName, showPop, showSaid, useGame } from '../store.ts';
 import { OFFER_FLIGHT, PEEK_TIME, REVEAL_CENTER, REVEAL_FLIP, REVEAL_FLY, REVEAL_SUSPENSE, REVEAL_TOTAL, TO_PENALTY, dealDuration } from '../timing.ts';
@@ -117,9 +119,12 @@ function apply(item: Item, skip: boolean): number {
   }
 
   let ms = 0;
+  const outId = 'outId' in event ? event.outId : null;
+  if (outId) useGame.setState((st) => ({ outPending: [...st.outPending, outId] }));
   switch (event.type) {
     case 'deal': {
       // prima lo stato dell'animazione, poi la vista: le carte nascono già sapendo da dove partire
+      useGame.setState({ xpRun: { guess: 0, fool: 0, survive: 0 }, xpResult: null });
       useGame.setState({ deal: { order: event.order, removedCount: event.removedCount, startAt: now, ts }, reveal: null, move: null, over: null, selectedCardId: null });
       g.setView(view);
       ms = dealDuration(event.order.length, event.removedCount) * ts * 1000;
@@ -200,6 +205,18 @@ function apply(item: Item, skip: boolean): number {
           );
         });
       if (event.outId) later(ms - 100, () => showOut(view, event.outId!));
+      {
+        const me = view.meId;
+        const run = useGame.getState().xpRun;
+        useGame.setState({
+          xpRun: {
+            guess: run.guess + (event.guesserId === me && event.correct ? 1 : 0),
+            fool: run.fool + (event.fromId === me && !event.correct ? 1 : 0),
+            survive: run.survive + (event.outId && event.outId !== me ? 1 : 0),
+          },
+        });
+        if (event.drawerId === me) later(ms - 300, () => useGame.getState().toast('Hai vinto lo scontro: peschi una carta in più.', 'info'));
+      }
       break;
     }
     case 'stolen': {
@@ -248,10 +265,31 @@ function apply(item: Item, skip: boolean): number {
   return ms;
 }
 
-/** Battle Royale: qualcuno esce dal tavolo. */
+/** Battle Royale: qualcuno esce dal tavolo (KO sull'etichetta, poi si sbiadisce). */
 function showOut(view: ClientView, id: string): void {
-  sfx(id === view.meId ? 'lose' : 'warn');
+  knockOut(id);
+  sfx('player_out', { volume: id === view.meId ? 1.2 : 0.9 });
   showPop(id === view.meId ? 'SEI FUORI!' : `${playerName(view, id).toUpperCase()} È FUORI!`, id === view.meId ? 'bad' : 'info');
+}
+
+/** Fine partita: somma l'esperienza, la salva e la manda alla schermata finale. */
+function awardXp(view: ClientView, lost: boolean): void {
+  const run = useGame.getState().xpRun;
+  const royale = !!view.result?.winnerId;
+  const lines: { label: string; xp: number }[] = [{ label: 'Partita giocata', xp: XP.played }];
+  if (!lost) lines.push({ label: royale ? 'Ultimo rimasto!' : 'Vittoria', xp: royale ? XP.royaleWin : XP.win });
+  if (run.guess) lines.push({ label: `Risposte giuste ×${run.guess}`, xp: run.guess * XP.guess });
+  if (run.fool) lines.push({ label: `Avversari fregati ×${run.fool}`, xp: run.fool * XP.fool });
+  if (royale && run.survive) lines.push({ label: `Sopravvissuto a ×${run.survive}`, xp: run.survive * XP.survive });
+  const { before, after } = addXp(lines.reduce((n, l) => n + l.xp, 0));
+  useGame.setState({ xpResult: { lines, before, after } });
+  if (levelOf(after).level > levelOf(before).level) sendLevel();
+}
+
+/** KO sull'etichetta: trema, lampeggia, timbro; dopo l'animazione si sbiadisce. */
+export function knockOut(id: string): void {
+  useGame.setState((st) => ({ koIds: [...st.koIds, id], shakeAt: reduced() ? 0 : performance.now() }));
+  later(1100, () => useGame.setState((st) => ({ outPending: st.outPending.filter((x) => x !== id), koIds: st.koIds.filter((x) => x !== id) })));
 }
 
 /** Suoni e segnali che dipendono dal confronto tra la vista vecchia e quella nuova. */
@@ -289,7 +327,9 @@ function afterEffects(prev: ClientView | null, view: ClientView, delay: number, 
     useGame.setState({ overPending: true });
     later(delay, () => {
       useGame.setState({ over: { startAt: performance.now(), loserId }, overPending: false });
+      if (!skip && !view.result?.winnerId) knockOut(loserId);
       const lost = view.result?.winnerId ? view.result.winnerId !== me : loserId === me;
+      if (!skip) awardXp(view, lost);
       if (!skip) sfx(lost ? 'lose' : 'win');
     });
   }

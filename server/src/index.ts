@@ -677,6 +677,14 @@ io.on('connection', (socket: PSocket) => {
     broadcast(room);
   });
 
+  socket.on('player:level', (p) => {
+    const c = ctx(socket);
+    const lv = Math.floor(Number(p?.level));
+    if (!c || !Number.isFinite(lv)) return;
+    c.player.level = Math.max(1, Math.min(99, lv));
+    broadcast(c.room);
+  });
+
   socket.on('chat:send', (p, ack) => {
     const c = ctx(socket);
     if (!c) return ack({ ok: false, error: 'Non sei in una stanza.' });

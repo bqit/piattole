@@ -59,6 +59,9 @@ export interface GameState {
   powers?: Record<string, number>;
   /** Veggente: chi deve regalare una carta a chi, e chi aveva offerto (per il turno dopo). */
   gift?: { fromId: string; toId: string; offererId: string } | null;
+  /** Battle Royale: seme per le carte nuove quando quelle da parte finiscono. */
+  seed?: number;
+  nextCardId?: number;
 }
 
 export interface SetupOptions {
@@ -87,6 +90,8 @@ export interface Resolution {
   named: Animal | null;
   bonus: boolean;
   outId: string | null;
+  /** Battle Royale: chi ha vinto lo scontro e pesca una carta. */
+  drawerId: string | null;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -187,6 +192,8 @@ export function setupGame(
     eliminated: [],
     powers: Object.fromEntries(playerIds.map((id) => [id, POWERS_PER_GAME])),
     gift: null,
+    seed: Math.floor(rng() * 2 ** 32),
+    nextCardId: 1000,
   };
   return ok({ state, deal: { order, removedCount: removed.length } });
 }
@@ -297,6 +304,23 @@ export function passCard(state: GameState, playerId: string, toId: string, claim
   return ok(next);
 }
 
+/**
+ * Battle Royale: pesca una carta da quelle messe da parte; finite quelle, il mazzo da parte è infinito
+ * e se ne crea una nuova a caso.
+ */
+function draw(next: GameState, id: string): Card {
+  let card = next.removed.pop();
+  if (!card) {
+    let s = next.seed ?? 1;
+    const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+    card = { id: next.nextCardId ?? 1000, animal: ANIMALS[Math.floor(r() * ANIMALS.length)] as Animal, variant: 1 + Math.floor(r() * CARDS_PER_ANIMAL) };
+    next.seed = s;
+    next.nextCardId = (next.nextCardId ?? 1000) + 1;
+  }
+  hand(next, id).push(card);
+  return card;
+}
+
 /** Perde `id`: fine partita, o in Battle Royale esce dal tavolo. Restituisce true se la partita è finita. */
 function lose(next: GameState, id: string, reason: LoseReason, animal: Animal | null): boolean {
   if (next.mode === 'royale' && alive(next).length > 2) {
@@ -334,6 +358,7 @@ function startNextTurn(next: GameState, takerId: string, offererId: string): voi
   let starter = next.turnOrder === 'rotate' ? nextAlive(next, offererId) : out.includes(takerId) ? nextAlive(next, takerId) : takerId;
   for (let guard = 0; guard < next.playerIds.length; guard++) {
     next.activePlayerId = starter;
+    if (next.mode === 'royale' && hand(next, starter).length === 0) draw(next, starter);
     if (hand(next, starter).length > 0) return;
     if (lose(next, starter, 'empty-hand', null)) return;
     starter = nextAlive(next, starter);
@@ -369,6 +394,10 @@ export function challenge(
   penalties(next, takerId).push(t.card);
 
   const { over, outId } = checkTaker(next, takerId, t.card.animal);
+  // Battle Royale: chi vince lo scontro pesca una carta in più
+  const winnerId = correct ? playerId : t.fromId;
+  const drawerId = next.mode === 'royale' && !over && alive(next).includes(winnerId) ? winnerId : null;
+  if (drawerId) draw(next, drawerId);
   const bonus = seer && correct && named === t.card.animal && !over && !outId && hand(next, playerId).length >= 2;
 
   const resolution: Resolution = {
@@ -383,6 +412,7 @@ export function challenge(
     named: seer ? (named as Animal) : null,
     bonus,
     outId,
+    drawerId,
   };
   if (over) return ok({ state: next, resolution });
 
@@ -473,6 +503,7 @@ export function timeoutTurn(state: GameState, rng: Rng): Result<{ state: GameSta
   let starter = nextAlive(next, id);
   for (let guard = 0; guard < next.playerIds.length; guard++) {
     next.activePlayerId = starter;
+    if (next.mode === 'royale' && hand(next, starter).length === 0) draw(next, starter);
     if (hand(next, starter).length > 0) break;
     if (lose(next, starter, 'empty-hand', null)) break;
     starter = nextAlive(next, starter);

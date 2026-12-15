@@ -395,6 +395,44 @@ describe('modalità', () => {
     expect(alive(r.value.state)).toEqual(['A', 'B']);
     expect(loseCountNow(r.value.state)).toBe(5);
   });
+  it('battle royale: chi vince lo scontro pesca una carta, e le carte da parte non finiscono mai', () => {
+    const s = setupGame(['A', 'B', 'C'], rng, 0, { mode: 'royale' });
+    if (!s.ok) throw new Error(s.error);
+    const g = s.value.state;
+    g.removed = [];
+    const card = g.hands.A![0]!;
+    const before = g.hands.A!.length;
+    const o = offerCard(g, 'A', card.id, 'B', card.animal);
+    if (!o.ok) throw new Error(o.error);
+    const r = challenge(o.value, 'B', 'false');
+    if (!r.ok) throw new Error(r.error);
+    // B sbaglia: la carta la tiene B, A vince lo scontro e pesca una carta nuova
+    expect(r.value.resolution.drawerId).toBe('A');
+    expect(r.value.state.hands.A!.length).toBe(before);
+    const ids = Object.values(r.value.state.hands).flat().map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // chi resta senza carte quando tocca a lui ne pesca una invece di perdere
+    const t = r.value.state;
+    const taker = t.activePlayerId;
+    t.hands[taker] = [];
+    const o2 = offerCard({ ...t, activePlayerId: 'A', hands: { ...t.hands, [taker]: [] } }, 'A', t.hands.A![0]!.id, taker, t.hands.A![0]!.animal);
+    if (!o2.ok) throw new Error(o2.error);
+    const r2 = challenge(o2.value, taker, 'false');
+    if (!r2.ok) throw new Error(r2.error);
+    expect(r2.value.state.result).toBeNull();
+    expect(r2.value.state.hands[r2.value.state.activePlayerId]!.length).toBeGreaterThan(0);
+  });
+  it('a carte normali chi vince lo scontro non pesca', () => {
+    const s = setupGame(['A', 'B', 'C'], rng, 0);
+    if (!s.ok) throw new Error(s.error);
+    const card = s.value.state.hands.A![0]!;
+    const o = offerCard(s.value.state, 'A', card.id, 'B', card.animal);
+    if (!o.ok) throw new Error(o.error);
+    const r = challenge(o.value, 'B', 'false');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.resolution.drawerId).toBeNull();
+    expect(r.value.state.hands.A!.length).toBe(s.value.state.hands.A!.length - 1);
+  });
 });
 
 describe('tempo scaduto', () => {

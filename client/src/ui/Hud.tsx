@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { ANIMALS, ANIMAL_NAMES, countAnimal, loseCountFor, type Animal, type ClientView } from '@piattole/shared';
+import { levelOf } from '../progress.ts';
 import { sfx } from '../audio/sfx.ts';
 import { iconUrl } from '../assets.ts';
 import { api } from '../net/socket.ts';
@@ -214,6 +215,7 @@ export function GameOver() {
         {lost ? 'HAI PERSO!' : 'HAI VINTO!'}
       </h2>
       <p className="go-sub">{view.result.winnerId ? royaleText(view) : lost ? reasonText(view) : `Ha perso ${view.result.loserName}. ${reasonText(view)}`}</p>
+      <XpPanel />
       <div className="go-actions">
         <button
           type="button"
@@ -233,5 +235,54 @@ export function GameOver() {
         </button>
       </div>
     </section>
+  );
+}
+
+
+/** Esperienza della partita: righe una alla volta, barra che si riempie, «LIVELLO SU!» se si sale. */
+function XpPanel() {
+  const xp = useGame((s) => s.xpResult);
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    setStep(0);
+    if (!xp) return;
+    const n = xp.lines.length;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (let i = 1; i <= n + 1; i++)
+      timers.push(
+        setTimeout(() => {
+          setStep(i);
+          if (i <= n) sfx('xp_gain', { rate: 1 + i * 0.06 });
+          else if (levelOf(xp.after).level > levelOf(xp.before).level) sfx('level_up');
+        }, 500 + i * 380),
+      );
+    return () => timers.forEach(clearTimeout);
+  }, [xp]);
+  if (!xp) return null;
+  const shownXp = xp.before + xp.lines.slice(0, step).reduce((n, l) => n + l.xp, 0);
+  const cur = levelOf(Math.min(shownXp, xp.after));
+  const up = step > xp.lines.length && levelOf(xp.after).level > levelOf(xp.before).level;
+  const total = xp.lines.reduce((n, l) => n + l.xp, 0);
+  return (
+    <div className="xp-panel" aria-label="Esperienza guadagnata">
+      <ul className="xp-lines">
+        {xp.lines.map((l, i) => (
+          <li key={l.label} className={i < step ? 'is-in' : ''}>
+            <span>{l.label}</span>
+            <b>+{l.xp}</b>
+          </li>
+        ))}
+      </ul>
+      <div className="xp-bar-row">
+        <span className={`xp-level ${up ? 'is-up' : ''}`} key={cur.level}>
+          Liv. {cur.level}
+        </span>
+        <span className="xp-bar">
+          <span style={{ width: `${(cur.into / cur.need) * 100}%` }} />
+        </span>
+        <span className="xp-total">+{total} XP</span>
+      </div>
+      {up && <p className="xp-up">LIVELLO SU!</p>}
+    </div>
   );
 }

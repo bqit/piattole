@@ -3,6 +3,7 @@ import type { Animal, Card, ClientToServerEvents, Guess, ReactionId, RoomRules, 
 import { enqueue, resetQueue } from '../anim/queue.ts';
 import { sfx } from '../audio/sfx.ts';
 import { useGame } from '../store.ts';
+import { levelOf, loadXp } from '../progress.ts';
 
 // in produzione il server serve anche il client: stesso indirizzo; in sviluppo il server è sulla 3001
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.PROD ? location.origin : `${location.protocol}//${location.hostname}:3001`);
@@ -33,6 +34,12 @@ function saveSession(s: Session | null): void {
   if (s) sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
   else sessionStorage.removeItem(SESSION_KEY);
   useGame.setState({ session: s });
+  if (s) sendLevel();
+}
+
+/** Manda al server il mio livello (salvato in questo browser). */
+export function sendLevel(): void {
+  if (socket.connected) socket.emit('player:level', { level: levelOf(loadXp()).level });
 }
 
 /** Il nickname è solo una comodità: lo ricordiamo tra le sessioni. */
@@ -110,7 +117,7 @@ function resume(): void {
       resetQueue();
       useGame.getState().setView(null);
       useGame.getState().toast(r.error, 'error');
-    }
+    } else sendLevel();
   });
 }
 

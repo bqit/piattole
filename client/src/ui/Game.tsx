@@ -126,8 +126,8 @@ function MyTimer({ view }: { view: ClientView }) {
   useEffect(() => {
     if (!mine) return;
     if (secs !== last.current && secs > 0) {
-      if (secs === 5) sfx('warn');
-      else if (secs <= 10) sfx('counter_tick', { volume: secs <= 5 ? 1.2 : 0.7, rate: secs <= 5 ? 1.25 : 1 });
+      // un suono suo, diverso da quelli della sconfitta: più forte e più acuto negli ultimi 5 secondi
+      if (secs <= 10) sfx('timer_low', { volume: secs <= 5 ? 1.2 : 0.6, rate: secs <= 5 ? 1.2 : 1 });
     }
     last.current = secs;
   }, [secs, mine]);
@@ -293,6 +293,8 @@ function Sidebar({ view }: { view: ClientView }) {
 // ---------- avversari ----------
 function Opponents({ view }: { view: ClientView }) {
   const turnLeft = useTurnLeft();
+  const koIds = useGame((s) => s.koIds);
+  const outPending = useGame((s) => s.outPending);
   const board = useGame((s) => s.board);
   const deal = useGame((s) => !!s.deal);
   const reveal = useGame((s) => s.reveal);
@@ -330,6 +332,8 @@ function Opponents({ view }: { view: ClientView }) {
         if (reveal?.active && reveal.takerId === p.id) counts[reveal.card.animal] = Math.max(0, counts[reveal.card.animal] - 1);
         const shown = ANIMALS.filter((a) => counts[a] > 0);
         const active = deciding === p.id && !deal && !reveal;
+        const ko = koIds.includes(p.id);
+        const faded = p.out && !outPending.includes(p.id);
         const timing = !!turnLeft && turnLeft.playerId === p.id && !p.out;
         // la carta che sto per giudicare arriva da qui
         const sender = !!t && !reveal && t.toId === view.meId && t.fromId === p.id;
@@ -338,16 +342,17 @@ function Opponents({ view }: { view: ClientView }) {
         const chosen = !!pick && pick.to === p.id;
         const head = (
           <>
+            <span className="lv-badge" title={`Livello ${p.level}`}>{p.level}</span>
             <span className="opp-name">{p.name}</span>
             {view.gamesPlayed > 0 && <span className="wins-badge" title={`${p.wins} vinte`}>{p.wins}</span>}
             {!p.connected && <span className="opp-away">via</span>}
-            {p.out && <span className="opp-away">fuori</span>}
+            {faded && <span className="opp-away">fuori</span>}
           </>
         );
         return (
           <li
             key={p.id}
-            className={`opp ${active ? 'is-active' : ''} ${p.connected ? '' : 'is-away'} ${lifted ? 'is-lifted' : ''} ${pickable ? 'is-pickable' : ''} ${chosen ? 'is-chosen' : ''} ${sender ? 'is-sender' : ''} ${p.out ? 'is-out' : ''}`}
+            className={`opp ${active ? 'is-active' : ''} ${p.connected ? '' : 'is-away'} ${lifted ? 'is-lifted' : ''} ${pickable ? 'is-pickable' : ''} ${chosen ? 'is-chosen' : ''} ${sender ? 'is-sender' : ''} ${faded ? 'is-out' : ''} ${ko ? 'is-ko' : ''}`}
             style={{ ...px(lifted ? pickRect(p.id) : slots[i]!), '--seat': seatColor(p.color) } as CSSProperties}
           >
             {lifted ? (
@@ -423,6 +428,7 @@ function Opponents({ view }: { view: ClientView }) {
             {timing && (
               <span className={`opp-timer ${turnLeft!.left < 5000 ? 'is-danger' : ''}`} style={{ '--frac': turnLeft!.left / turnLeft!.total } as CSSProperties} aria-hidden="true" />
             )}
+            {ko && <span className="opp-ko" aria-hidden="true">FUORI!</span>}
             {active && <span className="opp-flag">{t ? 'decide' : 'sceglie'}</span>}
           </li>
         );

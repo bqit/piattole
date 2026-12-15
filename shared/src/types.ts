@@ -31,6 +31,8 @@ export interface PublicPlayer {
   isBot: boolean;
   /** Partite vinte in questa stanza (si somma a ogni rivincita). */
   wins: number;
+  /** Livello del giocatore (esperienza salvata nel suo browser; i bot ne hanno uno fisso). */
+  level: number;
   /** Battle Royale: già fuori. */
   out: boolean;
   /** Ruba / Muta rimasti. */
