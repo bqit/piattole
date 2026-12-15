@@ -1,6 +1,6 @@
 # Piattole
 
-Un gioco di carte di bluff fatto tra amici, per passatempo, insieme all'IA.
+Un gioco di carte di bluff fatto tra amici, per passatempo, insieme all'IA, la UI è fortemente ispirata al videogioco Balatro e le carte sono state rigenerate tramite Gemini dal vero gioco da tavolo.
 Si gioca nel browser su **https://piattole.onrender.com**, oppure con l'[app per Windows](#app-per-windows).
 
 ![Il tuo turno: scegli a chi dare la carta e cosa dire](docs/screenshots/readme/scelta.png)
