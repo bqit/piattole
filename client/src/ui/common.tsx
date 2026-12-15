@@ -197,7 +197,7 @@ export function WinStar({ wins }: { wins: number }) {
 }
 
 /** Cursore disegnato, sotto il velo CRT (così prende righe e grana). Solo con un mouse.
- *  Le finestre (<dialog>) stanno sopra a tutto: lì il cursore si sposta dentro la finestra aperta. */
+ *  Sta nel livello più alto (popover) e si rialza quando si apre una finestra. */
 const CURSOR_SVG = `
 <svg class="cur-arrow" width="26" height="30" viewBox="0 0 13 15"><path d="M1 1 L1 12 L4 9.5 L6 14 L8 13 L6 8.6 L10 8.6 Z" fill="#f5e8c8" stroke="#140e0a" stroke-width="1.2" stroke-linejoin="round"/></svg>
 <svg class="cur-point" width="28" height="30" viewBox="0 0 14 15"><path d="M4 1.5 h2 v5 h1 v-1.5 h2 v1.5 h1 v-1 h2 v1 h1 v5 l-1.5 3 h-6.5 l-3.5 -4.5 v-1.5 h2 l1 1 Z" fill="#d66226" stroke="#140e0a" stroke-width="1.1" stroke-linejoin="round"/></svg>
@@ -211,12 +211,28 @@ export function CrtCursor() {
     el.dataset.kind = 'arrow';
     el.setAttribute('aria-hidden', 'true');
     el.innerHTML = CURSOR_SVG;
+    // nel livello più alto della pagina (popover), così sta sopra anche alle finestre <dialog>
+    el.setAttribute('popover', 'manual');
     document.body.appendChild(el);
+    const raise = () => {
+      try {
+        if (el.matches(':popover-open')) el.hidePopover();
+        el.showPopover();
+      } catch {
+        /* browser senza popover: resta nel body */
+      }
+    };
+    raise();
+    let dialog: Element | null = null;
     document.documentElement.classList.add('has-crt-cursor');
     const move = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
-      const host = document.querySelector('dialog[open]') ?? document.body;
-      if (el.parentElement !== host) host.appendChild(el);
+      // si è aperta una finestra: torno sopra di lei
+      const d = document.querySelector('dialog[open]');
+      if (d !== dialog) {
+        dialog = d;
+        raise();
+      }
       el.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
       const t = e.target as HTMLElement | null;
       const point = !!t?.closest('button:not(:disabled), a, [role="button"], [role="radio"], [role="tab"], label, select, input[type="range"], input[type="checkbox"], .is-pickable') || document.body.style.cursor === 'pointer';

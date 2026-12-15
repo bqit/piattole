@@ -9,6 +9,10 @@ import {
   ANIMAL_COLORS,
   ANIMAL_NAMES,
   claimPhrase,
+  effectiveHandSize,
+  effectiveLoseCount,
+  MODE_NAMES,
+  TURN_ORDER_NAMES,
   loseCountFor,
   setAsideCountFor,
   warnCountFor,
@@ -204,6 +208,7 @@ function InfoBlock({ view }: { view: ClientView }) {
   const n = view.players.length;
   return (
     <section className="blk info" aria-label="Partita">
+      <div className="info-top">
       <dl className="blk-body info-grid">
         <div>
           <dt>Giocatori</dt>
@@ -229,6 +234,25 @@ function InfoBlock({ view }: { view: ClientView }) {
         )}
       </dl>
       <LeaveButton view={view} />
+      </div>
+      <dl className="blk-body match-info" aria-label="Regole della partita">
+        <div>
+          <dt>Modalità</dt>
+          <dd>{MODE_NAMES[view.rules.mode]}</dd>
+        </div>
+        <div>
+          <dt>Turni</dt>
+          <dd>{TURN_ORDER_NAMES[view.rules.turnOrder]}</dd>
+        </div>
+        <div>
+          <dt>Carte a testa</dt>
+          <dd>{effectiveHandSize(view.rules, n)}</dd>
+        </div>
+        <div>
+          <dt>Uguali per perdere</dt>
+          <dd>{view.game?.loseCount ?? effectiveLoseCount(view.rules, n)}</dd>
+        </div>
+      </dl>
     </section>
   );
 }

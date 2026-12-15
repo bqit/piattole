@@ -243,25 +243,63 @@ export function GameOver() {
 function XpPanel() {
   const xp = useGame((s) => s.xpResult);
   const [step, setStep] = useState(0);
+  // esperienza mostrata: sale un punto alla volta, con un clic a ogni scatto della barra
+  const [shownXp, setShownXp] = useState(xp?.before ?? 0);
+  const [up, setUp] = useState(false);
   useEffect(() => {
     setStep(0);
+    setUp(false);
     if (!xp) return;
+    setShownXp(xp.before);
     const n = xp.lines.length;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    for (let i = 1; i <= n + 1; i++)
+    let raf = 0;
+    for (let i = 1; i <= n; i++)
       timers.push(
         setTimeout(() => {
           setStep(i);
-          if (i <= n) sfx('xp_gain', { rate: 1 + i * 0.06 });
-          else if (levelOf(xp.after).level > levelOf(xp.before).level) sfx('level_up');
-        }, 500 + i * 380),
+          sfx('xp_gain', { rate: 1 + i * 0.06, volume: 0.7 });
+        }, 400 + i * 300),
       );
-    return () => timers.forEach(clearTimeout);
+    // poi la barra sale: circa un secondo e mezzo per tutto il guadagno
+    timers.push(
+      setTimeout(() => {
+        const gain = xp.after - xp.before;
+        const dur = Math.min(2600, 900 + gain * 8);
+        const t0 = performance.now();
+        let last = xp.before;
+        let lastTick = 0;
+        let level = levelOf(xp.before).level;
+        const frame = (now: number) => {
+          const k = Math.min(1, (now - t0) / dur);
+          const v = Math.round(xp.before + gain * (1 - (1 - k) ** 2));
+          if (v !== last) {
+            last = v;
+            setShownXp(v);
+            if (now - lastTick > 55) {
+              lastTick = now;
+              const info = levelOf(v);
+              sfx('ui_slider_tick', { volume: 0.55, rate: 0.9 + (info.into / info.need) * 0.5 });
+            }
+            const lv = levelOf(v).level;
+            if (lv > level) {
+              level = lv;
+              setUp(true);
+              sfx('level_up');
+            }
+          }
+          if (k < 1) raf = requestAnimationFrame(frame);
+        };
+        raf = requestAnimationFrame(frame);
+      }, 500 + n * 300),
+    );
+    return () => {
+      timers.forEach(clearTimeout);
+      cancelAnimationFrame(raf);
+    };
   }, [xp]);
   if (!xp) return null;
-  const shownXp = xp.before + xp.lines.slice(0, step).reduce((n, l) => n + l.xp, 0);
-  const cur = levelOf(Math.min(shownXp, xp.after));
-  const up = step > xp.lines.length && levelOf(xp.after).level > levelOf(xp.before).level;
+  const cur = levelOf(shownXp);
   const total = xp.lines.reduce((n, l) => n + l.xp, 0);
   return (
     <section className="blk xp-panel" aria-label="Esperienza guadagnata">
