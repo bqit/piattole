@@ -117,6 +117,36 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
     }
   }
 
+  // Battle royale: il mazzo infinito al posto del mazzo, da cui pesca chi vince lo scontro.
+  const draw = useGame.getState().draw;
+  if (game.mode === 'royale' && !deal) {
+    for (let i = 0; i < 4; i++) {
+      out.push({ key: `inf-${i}`, face: null, faceUp: false, z: 20 + i, pose: { x: deck.x + i * 0.6, y: deck.y - i * 1.6, rot: ((i % 2) - 0.5) * 0.03, w: board.deck.cardW } });
+    }
+    if (draw && draw.playerId !== me) {
+      out.push({
+        key: `draw-${draw.at}`,
+        face: null,
+        faceUp: false,
+        z: 1150,
+        pose: { ...playerAnchor(board, view, draw.playerId), w: board.deck.cardW * 0.55 },
+        spawn: { from: deck, at: draw.at, duration: 0.6 },
+        vanish: true,
+      });
+    }
+  }
+
+  // Sono uscito: la mia ultima mano resta sul tavolo, ferma, finché non scelgo di guardare.
+  const st = useGame.getState();
+  if (st.outScreen === 'shown' || (st.ghostHand.length && st.outScreen === null && view.phase === 'playing')) {
+    const gh = st.ghostHand;
+    const gp = handPoses(board, gh.length, -1, -1);
+    gh.forEach((c, i) => {
+      const hp = gp[i]!;
+      out.push({ key: `c${c.id}`, face: cardKey(c), faceUp: true, z: 400 + i, pose: { x: hp.x, y: hp.y, rot: hp.rot, w: board.hand.cardW }, lift: hp.lift });
+    });
+  }
+
   const steal = useGame.getState().steal;
   // La mia mano.
   const arrival = new Map(view.myHand.map((c, j) => [c.id, j]));
@@ -138,7 +168,9 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
       spawn:
         steal?.gained?.cardId === c.id
           ? { from: { ...playerAnchor(board, view, steal.gained.fromId), w: board.deck.cardW * 0.55, rot: -0.6 }, duration: 0.8 }
-          : dealSpawn(me, arrival.get(c.id) ?? 0),
+          : draw?.cardId === c.id && draw.playerId === me
+            ? { from: deck, at: draw.at, duration: 0.65 }
+            : dealSpawn(me, arrival.get(c.id) ?? 0),
       hand: { cardId: c.id, index: i, interactive: canPick },
     });
   });

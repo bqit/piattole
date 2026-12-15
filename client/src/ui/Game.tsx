@@ -27,7 +27,7 @@ import { handPoses, opponentSlots, type Rect } from '../scene/board.ts';
 import { reduced, useSettings } from '../settings.ts';
 import { isMyGiftTurn, isMyOfferTurn, playerName, sortHand, useGame, useIdle } from '../store.ts';
 import { ChatDock } from './ChatDock.tsx';
-import { LevelTag, WinStar, animalFromKey, seatColor, useKeys } from './common.tsx';
+import { KillTag, LevelTag, WinStar, animalFromKey, seatColor, useExit, useKeys } from './common.tsx';
 import { useStatus } from './Hud.tsx';
 
 const px = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -127,15 +127,23 @@ function MyTimer({ view }: { view: ClientView }) {
   const mine = !!t && t.playerId === view.meId && view.phase === 'playing';
   const secs = t ? Math.ceil(t.left / 1000) : 0;
   const last = useRef(secs);
+  // il conto alla rovescia compare insieme a «Tocca a te», cioè quando le animazioni sono finite
+  const idle = useIdle();
+  const pop = useGame((s) => s.pop);
+  const [armed, setArmed] = useState(false);
   useEffect(() => {
-    if (!mine) return;
+    if (!mine) setArmed(false);
+    else if (idle && (!pop || pop.sticky)) setArmed(true);
+  }, [mine, idle, pop]);
+  useEffect(() => {
+    if (!mine || !armed) return;
     if (secs !== last.current && secs > 0) {
       // un suono suo, diverso da quelli della sconfitta: più forte e più acuto negli ultimi 5 secondi
       if (secs <= 10) sfx('timer_low', { volume: secs <= 5 ? 1.2 : 0.6, rate: secs <= 5 ? 1.2 : 1 });
     }
     last.current = secs;
-  }, [secs, mine]);
-  if (!mine || !t) return null;
+  }, [secs, mine, armed]);
+  if (!mine || !t || !armed) return null;
   const frac = t.left / t.total;
   const tone = secs <= 5 ? 'is-danger' : secs <= 10 ? 'is-warm' : '';
   return (
@@ -160,15 +168,17 @@ function MyPenalties({ view }: { view: ClientView }) {
   if (counts && reveal?.active && reveal.takerId === me!.id) counts[reveal.card.animal] = Math.max(0, counts[reveal.card.animal] - 1);
   const total = counts ? ANIMALS.reduce((n, a) => n + counts[a], 0) : 0;
   const prev = useRef(total);
+  // fuori dal Battle Royale: dopo il KO i miei insetti spariscono dal lato
+  const outDone = useGame((s) => !!me?.out && !s.outPending.includes(me.id));
   useEffect(() => {
     if (total > prev.current) sfx('counter_tick');
     prev.current = total;
   }, [total]);
-  if (!me || !counts || !total) return null;
+  if (!me || !counts || !total || outDone) return null;
   const lose = view.game?.loseCount ?? loseCountFor(view.players.length);
   const shown = ANIMALS.filter((a) => counts[a] > 0);
   return (
-    <ul className="my-pens" style={{ left: board.play.x + 18, top: board.center.y }} aria-label="Le tue carte davanti">
+    <ul className="my-pens" style={{ left: board.play.x + 18, top: Math.round((board.play.y + board.hand.y - board.hand.cardH / 2) / 2) }} aria-label="Le tue carte davanti">
       {shown.map((a) => (
         <li key={a} className={`my-pen ${countTone(counts[a], lose - 1)}`} title={ANIMAL_NAMES[a]} style={{ '--pop-color': ANIMAL_COLORS[a] } as CSSProperties}>
           <img src={iconUrl(a)} alt={ANIMAL_NAMES[a]} width={44} height={44} />
@@ -191,15 +201,16 @@ function SaidLine({ view }: { view: ClientView }) {
     const t = setTimeout(() => useGame.setState((s) => (s.said?.id === said.id ? { said: null } : {})), 2200);
     return () => clearTimeout(t);
   }, [said]);
-  if (!said) return null;
-  const p = view.players.find((x) => x.id === said.playerId);
+  const { item: shown, leaving } = useExit(said, 300);
+  if (!shown) return null;
+  const p = view.players.find((x) => x.id === shown.playerId);
   // a sinistra della carta, sotto la scritta della dichiarazione
   const cardHalf = Math.round(board.centerCardW * 1.15 * 0.55);
   const top = board.center.y + 56;
   return (
-    <p key={said.id} className={`said said-${said.tone}`} style={{ left: board.center.x - cardHalf - 18, top, '--seat': seatColor(p?.color ?? 0) } as CSSProperties} aria-live="polite">
-      <b>{said.playerId === view.meId ? 'Tu' : (p?.name ?? '')}</b>
-      <span>«{said.text}»</span>
+    <p key={shown.id} className={`said said-${shown.tone} ${leaving ? 'is-leaving' : ''}`} style={{ left: board.center.x - cardHalf - 18, top, '--seat': seatColor(p?.color ?? 0) } as CSSProperties} aria-live="polite">
+      <b>{shown.playerId === view.meId ? 'Tu' : (p?.name ?? '')}</b>
+      <span>«{shown.text}»</span>
     </p>
   );
 }
@@ -445,7 +456,10 @@ function Opponents({ view }: { view: ClientView }) {
                       ))
                     )}
                   </ul>
-                  <LevelTag level={p.level} className="in-opp" />
+                  <span className="opp-badges">
+                    {view.game?.mode === 'royale' && <KillTag kills={p.kills ?? 0} />}
+                    {!p.isBot && <LevelTag level={p.level} />}
+                  </span>
                 </div>
               </>
             )}
@@ -471,20 +485,21 @@ function CenterPop() {
     const t = setTimeout(() => useGame.setState((s) => (s.pop?.id === pop.id ? { pop: null } : {})), reduced() ? 1400 : 1900);
     return () => clearTimeout(t);
   }, [pop]);
-  if (!pop || over) return null;
+  const { item: shownPop, leaving } = useExit(pop, 260);
+  if (!shownPop || over) return null;
   // a sinistra della carta al centro: la scritta non copre mai la carta che si gira
   const cardHalf = Math.round(board.centerCardW * 1.15 * 0.55);
   const right = board.center.x - cardHalf - 18;
   const room = right - board.play.x - 24;
   return (
     <p
-      key={pop.id}
-      className={`pop pop-${pop.tone} pop-anim-${pop.anim ?? 'pop'}`}
-      style={{ left: right, top: board.center.y, maxWidth: room, ...(pop.animal ? { '--pop-color': ANIMAL_COLORS[pop.animal] } : {}) } as CSSProperties}
+      key={shownPop.id}
+      className={`pop pop-${shownPop.tone} pop-anim-${shownPop.anim ?? 'pop'} ${leaving ? 'is-leaving' : ''}`}
+      style={{ left: right, top: board.center.y, maxWidth: room, ...(shownPop.animal ? { '--pop-color': ANIMAL_COLORS[shownPop.animal] } : {}) } as CSSProperties}
       aria-live="polite"
     >
-      {pop.animal && <img className="pop-icon" src={iconUrl(pop.animal)} alt="" width={64} height={64} />}
-      <span className="pop-text">{pop.text}</span>
+      {shownPop.animal && <img className="pop-icon" src={iconUrl(shownPop.animal)} alt="" width={64} height={64} />}
+      <span className="pop-text">{shownPop.text}</span>
     </p>
   );
 }
@@ -926,6 +941,23 @@ function HandCount({ view }: { view: ClientView }) {
     <p className="hand-count" style={{ left: x, top: board.hand.y + board.hand.cardH / 2 + 4 }}>
       <b>{view.myHand.length}</b>
       <span className="sr-only"> carte in mano</span>
+      {view.game?.mode === 'royale' && (
+        <span className="my-ko-wrap">
+          <KillTag kills={view.players.find((p) => p.id === view.meId)?.kills ?? 0} />
+        </span>
+      )}
+    </p>
+  );
+}
+
+function InfiniteDeck({ view }: { view: ClientView }) {
+  const board = useGame((s) => s.board);
+  if (view.game?.mode !== 'royale') return null;
+  const h = (board.deck.cardW * 88) / 63;
+  return (
+    <p className="aside-count inf-count" style={{ left: board.deck.x, top: board.deck.y + h / 2 + 6 }}>
+      <b aria-hidden="true">∞</b>
+      <span>Carte infinite</span>
     </p>
   );
 }
@@ -973,6 +1005,7 @@ export function GameUI() {
       <HandCount view={view} />
       <CardTip view={view} />
       <AsideCount view={view} />
+      <InfiniteDeck view={view} />
       <AudioNotice />
     </div>
   );

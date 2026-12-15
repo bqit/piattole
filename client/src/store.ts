@@ -35,6 +35,8 @@ export interface Toast {
   id: number;
   text: string;
   kind: ToastKind;
+  /** Sta uscendo con lo scivolamento verso destra. */
+  leaving?: boolean;
 }
 
 export interface Pop {
@@ -99,6 +101,12 @@ interface State {
   /** Chi sta uscendo: l'etichetta resta piena finché la carta non arriva, poi fa il KO e si sbiadisce. */
   outPending: string[];
   /** Furto in corso: la carta che arriva nella mia mano, o quella che vola via dalla mia mano. */
+  /** Battle royale: la carta pescata dal mazzo infinito, che arriva solo dopo l'esito. */
+  /** Battle royale, sono fuori ma la partita continua: pannello «HAI PERSO» a schermo o nascosto per guardare. */
+  outScreen: 'shown' | 'hidden' | null;
+  /** La mano che avevo quando sono uscito: resta sul tavolo finché non scelgo di guardare. */
+  ghostHand: Card[];
+  draw: { cardId?: number; playerId: string; at: number } | null;
   steal: { gained?: { cardId: number; fromId: string }; lost?: { card: Card; toId: string }; at: number } | null;
   koIds: string[];
   /** Conteggi della partita in corso per l'esperienza. */
@@ -159,6 +167,9 @@ export const useGame = create<State & Actions>((set, get) => ({
   said: null,
   outPending: [],
   steal: null,
+  draw: null,
+  outScreen: null,
+  ghostHand: [],
   koIds: [],
   xpRun: { guess: 0, fool: 0, survive: 0 },
   xpResult: null,
@@ -187,10 +198,17 @@ export const useGame = create<State & Actions>((set, get) => ({
 
   toast: (text, kind = 'info') => {
     const id = ++toastSeq;
-    set({ toasts: [...get().toasts.slice(-2), { id, text, kind }] });
+    const live = get().toasts.filter((t) => !t.leaving);
+    // al massimo tre: la più vecchia scivola via
+    if (live.length >= 3) get().dismissToast(live[0]!.id);
+    set({ toasts: [...get().toasts, { id, text, kind }] });
     setTimeout(() => get().dismissToast(id), kind === 'error' ? 4500 : 3400);
   },
-  dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  dismissToast: (id) => {
+    if (!get().toasts.some((t) => t.id === id && !t.leaving)) return;
+    set({ toasts: get().toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) });
+    setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), 320);
+  },
   select: (id) => set({ selectedCardId: id }),
   hover: (id) => {
     if (get().hoveredCardId !== id) set({ hoveredCardId: id });

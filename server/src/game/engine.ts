@@ -62,6 +62,8 @@ export interface GameState {
   /** Battle Royale: seme per le carte nuove quando quelle da parte finiscono. */
   seed?: number;
   nextCardId?: number;
+  /** Battle Royale: quanti giocatori ha fatto fuori ciascuno. */
+  kills?: Record<string, number>;
 }
 
 export interface SetupOptions {
@@ -341,9 +343,10 @@ function lose(next: GameState, id: string, reason: LoseReason, animal: Animal | 
 }
 
 /** Controlla se chi ha appena preso una carta ha perso. Restituisce l'id di chi è uscito (Royale) o null. */
-function checkTaker(next: GameState, takerId: string, animal: Animal): { over: boolean; outId: string | null } {
+function checkTaker(next: GameState, takerId: string, animal: Animal, killerId: string | null = null): { over: boolean; outId: string | null } {
   const same = penalties(next, takerId).filter((c) => c.animal === animal).length;
   if (same >= loseCountNow(next)) {
+    if (next.mode === 'royale' && killerId && killerId !== takerId) next.kills = { ...next.kills, [killerId]: (next.kills?.[killerId] ?? 0) + 1 };
     const over = lose(next, takerId, 'same-animal', animal);
     return { over, outId: over ? null : takerId };
   }
@@ -393,7 +396,7 @@ export function challenge(
   next.transit = null;
   penalties(next, takerId).push(t.card);
 
-  const { over, outId } = checkTaker(next, takerId, t.card.animal);
+  const { over, outId } = checkTaker(next, takerId, t.card.animal, correct ? playerId : t.fromId);
   // Battle Royale: chi vince lo scontro pesca una carta in più
   const winnerId = correct ? playerId : t.fromId;
   const drawerId = next.mode === 'royale' && !over && alive(next).includes(winnerId) ? winnerId : null;
@@ -436,7 +439,7 @@ export function giftCard(state: GameState, playerId: string, cardId: number): Re
   const next = clone(state);
   const [card] = hand(next, playerId).splice(idx, 1) as [Card];
   penalties(next, g.toId).push(card);
-  const { over, outId } = checkTaker(next, g.toId, card.animal);
+  const { over, outId } = checkTaker(next, g.toId, card.animal, playerId);
   if (!over) startNextTurn(next, g.toId, g.offererId);
   return ok({ state: next, card, toId: g.toId, outId });
 }

@@ -33,6 +33,8 @@ export interface PublicPlayer {
   wins: number;
   /** Livello del giocatore (esperienza salvata nel suo browser; i bot ne hanno uno fisso). */
   level: number;
+  /** Battle Royale: giocatori fatti fuori in questa partita. */
+  kills?: number;
   /** Battle Royale: già fuori. */
   out: boolean;
   /** Ruba / Muta rimasti. */

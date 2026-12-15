@@ -288,7 +288,7 @@ export function Lobby() {
                   {p.isBot && <span className="seat-tag">bot</span>}
                   {view.gamesPlayed > 0 && <WinStar wins={p.wins} />}
                 </span>
-                <LevelTag level={p.level} />
+                {!p.isBot && <LevelTag level={p.level} />}
                 <span className="seat-state">
                   {p.isBot ? BOT_LEVEL_NAMES[view.rules.botLevel].toLowerCase() : `${p.isHost ? 'ha aperto · ' : ''}${!p.connected ? 'offline' : p.ready ? 'pronto' : 'non ancora pronto'}`}
                 </span>

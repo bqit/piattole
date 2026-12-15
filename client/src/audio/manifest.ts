@@ -128,7 +128,7 @@ const SPECS = {
   player_leave: s('feedback', 0.5, 0.45, ['soft descending two note blip, someone leaves']),
   game_start: s('feedback', 1.2, 0.7, ['short punchy retro game start jingle, card table, upbeat'], { voices: 1 }),
   chat_message: s('feedback', 0.4, 0.8, ['soft bubbly pop notification, cute, short']),
-  player_out: s('feedback', 1.0, 0.8, ['cartoon player eliminated: comedic descending slide whistle into a soft thud and puff of dust'], { voices: 1 }),
+  player_out: s('feedback', 1.2, 0.8, ['cartoon player knocked out of a card game: heavy wooden gavel slam with a deep punchy boom and a short crumbling card pile, no whistle'], { voices: 1 }),
   timer_low: s('feedback', 0.6, 0.6, ['single urgent countdown tick, sharp wooden clock tick with a tense high blip'], { voices: 1 }),
   level_up: s('feedback', 1.0, 0.8, ['cartoon level up jingle, ascending xylophone and plucky strings arpeggio, sparkly chime'], { voices: 1 }),
   xp_gain: s('feedback', 0.6, 0.6, ['quick soft rising coin sparkle blip, experience points gained'], { voices: 1 }),

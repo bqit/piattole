@@ -121,6 +121,7 @@ function apply(item: Item, skip: boolean): number {
   let ms = 0;
   const outId = 'outId' in event ? event.outId : null;
   if (outId) useGame.setState((st) => ({ outPending: [...st.outPending, outId] }));
+  if (outId && outId === view.meId && view.phase === 'playing') useGame.setState({ ghostHand: prev?.myHand ?? [] });
   switch (event.type) {
     case 'deal': {
       // prima lo stato dell'animazione, poi la vista: le carte nascono già sapendo da dove partire
@@ -215,7 +216,13 @@ function apply(item: Item, skip: boolean): number {
             survive: run.survive + (event.outId && event.outId !== me ? 1 : 0),
           },
         });
-        if (event.drawerId === me) later(ms - 300, () => useGame.getState().toast('Hai vinto lo scontro: peschi una carta in più.', 'info'));
+        if (event.drawerId) {
+          // la carta pescata parte dal mazzo infinito solo dopo che la carta è girata e l'esito è a schermo
+          const had = new Set((prev?.myHand ?? []).map((c) => c.id));
+          const drawn = event.drawerId === me ? view.myHand.filter((c) => !had.has(c.id)).at(-1) : undefined;
+          useGame.setState({ draw: { cardId: drawn?.id, playerId: event.drawerId, at: now + ms - 250 } });
+          if (event.drawerId === me) later(ms - 250, () => useGame.getState().toast('Hai vinto lo scontro: peschi una carta.', 'info'));
+        }
       }
       break;
     }
@@ -285,6 +292,14 @@ function showOut(view: ClientView, id: string): void {
   knockOut(id);
   sfx('player_out', { volume: id === view.meId ? 1.2 : 0.9 });
   showPop(id === view.meId ? 'SEI FUORI!' : `${playerName(view, id).toUpperCase()} È FUORI!`, id === view.meId ? 'bad' : 'info');
+  if (id === view.meId && view.phase === 'playing') {
+    // la partita va avanti senza di me: subito il risultato e l'esperienza
+    later(900, () => {
+      awardXp(view, true);
+      useGame.setState({ outScreen: 'shown' });
+      sfx('lose');
+    });
+  }
 }
 
 /** Fine partita: somma l'esperienza, la salva e la manda alla schermata finale. */
@@ -344,9 +359,14 @@ function afterEffects(prev: ClientView | null, view: ClientView, delay: number, 
       useGame.setState({ over: { startAt: performance.now(), loserId }, overPending: false });
       if (!skip && !view.result?.winnerId) knockOut(loserId);
       const lost = view.result?.winnerId ? view.result.winnerId !== me : loserId === me;
-      if (!skip) awardXp(view, lost);
-      if (!skip) sfx(lost ? 'lose' : 'win');
+      // chi era già uscito ha già avuto la sua esperienza e il suo suono
+      const wasOut = useGame.getState().outScreen !== null;
+      useGame.setState({ outScreen: null, ghostHand: [] });
+      if (!skip && !wasOut) awardXp(view, lost);
+      if (!skip && !wasOut) sfx(lost ? 'lose' : 'win');
     });
   }
   if (view.phase !== 'over' && useGame.getState().over) useGame.setState({ over: null });
+  // nuova partita: via il pannello di chi era uscito
+  if (view.phase === 'playing' && !view.players.find((p) => p.id === me)?.out && useGame.getState().outScreen) useGame.setState({ outScreen: null, ghostHand: [] });
 }

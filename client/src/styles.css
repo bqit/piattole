@@ -2086,7 +2086,8 @@ dialog .crt {
 }
 .btn.is-on {
   background: var(--orange);
-  color: var(--outline);
+  color: var(--card-edge);
+  text-shadow: var(--text-outline);
 }
 .seat-tag {
   margin-left: 8px;
@@ -2495,12 +2496,13 @@ dialog .crt {
   letter-spacing: 0.04em;
   text-shadow: 0 3px 0 var(--outline);
   pointer-events: none;
-  animation: ko-stamp 0.45s var(--ease-pop) both;
+  animation: ko-stamp 1.1s var(--ease-out) both;
 }
 @keyframes ko-stamp {
   0% { transform: translate(-50%, -50%) rotate(-12deg) scale(3); opacity: 0; }
-  70% { transform: translate(-50%, -50%) rotate(-12deg) scale(0.9); opacity: 1; }
-  100% { transform: translate(-50%, -50%) rotate(-12deg) scale(1); }
+  28% { transform: translate(-50%, -50%) rotate(-12deg) scale(0.9); opacity: 1; }
+  36%, 72% { transform: translate(-50%, -50%) rotate(-12deg) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -62%) rotate(-12deg) scale(1.08); opacity: 0; }
 }
 .opp.is-out {
   transition: opacity 0.6s, filter 0.6s;
@@ -2792,4 +2794,144 @@ html.has-crt-cursor * {
 
 .info-top {
   position: relative;
+}
+
+/* ---------- uscite morbide ---------- */
+.toast.is-leaving {
+  animation: toast-out 0.32s var(--ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes toast-out {
+  to { transform: translateX(calc(100% + 40px)); opacity: 0; }
+}
+.said.is-leaving {
+  animation: said-out 0.3s var(--ease-out) forwards;
+}
+@keyframes said-out {
+  to { transform: translate(-100%, 8px); opacity: 0; }
+}
+.pop.is-leaving {
+  animation: pop-out 0.26s var(--ease-out) forwards !important;
+}
+@keyframes pop-out {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translate(-100%, -50%) scale(0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast.is-leaving, .said.is-leaving, .pop.is-leaving { animation-duration: 0.01s; }
+}
+
+/* un animale solo per perdere: icona e numero lampeggiano insieme, di rosso, sempre pieni */
+@property --pen-edge {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f5e8c8;
+}
+@property --pen-num {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f5e8c8;
+}
+.my-pen {
+  --pen-edge: var(--card-edge);
+  --pen-num: var(--pop-color, var(--ink));
+}
+.my-pen img {
+  filter: drop-shadow(2px 0 0 var(--pen-edge)) drop-shadow(-2px 0 0 var(--pen-edge)) drop-shadow(0 2px 0 var(--pen-edge))
+    drop-shadow(0 -2px 0 var(--pen-edge)) drop-shadow(0 5px 0 var(--outline));
+}
+.my-pen b {
+  color: var(--pen-num);
+}
+.my-pen.is-danger {
+  animation: pen-alarm 0.8s steps(1) infinite;
+}
+.my-pen.is-danger img {
+  animation: none;
+}
+.my-pen.is-danger b {
+  animation: pen-pop 0.4s var(--ease-pop) both;
+}
+@keyframes pen-alarm {
+  0% { --pen-edge: var(--card-edge); --pen-num: var(--pop-color, var(--ink)); }
+  50% { --pen-edge: #e8302a; --pen-num: #ff3b30; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-pen.is-danger { animation: none; --pen-edge: #e8302a; --pen-num: #ff3b30; }
+}
+
+.inf-count b {
+  font-size: 1.35em;
+  vertical-align: -0.08em;
+}
+
+.opp-badges {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+.opp-badges .lv-tag,
+.opp-badges .ko-tag {
+  font-size: 17px;
+}
+.ko-tag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  flex: none;
+  padding: 2px 8px 1px;
+  background: var(--panel);
+  border: 2px solid var(--outline);
+  border-radius: 4px;
+  box-shadow: 0 3px 0 var(--outline);
+  color: var(--card-edge);
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1;
+  text-shadow: 0 2px 0 var(--outline);
+  white-space: nowrap;
+}
+.ko-tag small {
+  font-size: 0.6em;
+  color: #ff5a4a;
+  text-shadow: 0 2px 0 var(--outline);
+}
+.ko-tag.has-kills {
+  animation: pen-pop 0.5s var(--ease-pop) both;
+}
+.my-ko {
+  position: absolute;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.my-ko-wrap {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0;
+}
+.my-ko-wrap .ko-tag { font-size: 18px; }
+
+.gameover.is-return {
+  animation: go-fade 0.6s var(--ease-out) both !important;
+}
+@keyframes go-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.inf-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--fs-md, 18px);
+  white-space: normal;
+  width: 5.5em;
+  text-align: center;
+  line-height: 1;
 }

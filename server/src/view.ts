@@ -23,6 +23,7 @@ export function buildView(room: Room, playerId: string): ClientView {
     level: p.isBot ? (room.rules.botLevel === 'easy' ? 3 : room.rules.botLevel === 'normal' ? 9 : 18) : (p.level ?? 1),
     out: !!g && (g.eliminated ?? []).includes(p.id),
     powers: g?.powers?.[p.id] ?? 0,
+    kills: g?.kills?.[p.id] ?? 0,
   }));
 
   let game: ClientView['game'] = null;

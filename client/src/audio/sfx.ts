@@ -244,8 +244,12 @@ export function unlockAudio(): void {
   if (ctx && ctx.state !== 'running') void ctx.resume().then(emit, () => undefined);
 }
 
+/** Premere un pulsante fa solo il clic: niente fruscii di apertura, schede o interruttori. */
+const PRESS_ONLY = new Set<SoundName>(['ui_open', 'ui_close', 'ui_tab', 'ui_toggle_on', 'ui_toggle_off', 'target_select']);
+
 function resolve(name: SfxName): SoundName {
-  return name in ALIASES ? ALIASES[name as keyof typeof ALIASES] : (name as SoundName);
+  const id = name in ALIASES ? ALIASES[name as keyof typeof ALIASES] : (name as SoundName);
+  return PRESS_ONLY.has(id) ? 'button_press' : id;
 }
 
 export function sfx(name: SfxName, opts: { volume?: number; rate?: number } = {}): void {
@@ -398,6 +402,8 @@ export function installAudioUnlock(): void {
   // hover su pulsanti e riquadri cliccabili: un tick molto basso, una volta per elemento
   let lastHover: Element | null = null;
   document.addEventListener('pointerover', (e) => {
+    // al tocco pointerover arriva insieme alla pressione: lì suona solo il clic
+    if (e.pointerType !== 'mouse') return;
     const el = (e.target as Element | null)?.closest?.('button:not(:disabled), a[href], [role="tab"], .chip, .opt');
     if (el && el !== lastHover) sfx('ui_hover');
     lastHover = el ?? null;

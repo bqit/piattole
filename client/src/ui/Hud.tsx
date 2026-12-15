@@ -107,7 +107,7 @@ export function Toasts() {
         <button
           key={t.id}
           type="button"
-          className={`toast toast-${t.kind}`}
+          className={`toast toast-${t.kind} ${t.leaving ? 'is-leaving' : ''}`}
           onClick={() => dismiss(t.id)}
           role={t.kind === 'error' ? 'alert' : undefined}
           title="Chiudi"
@@ -177,6 +177,13 @@ export function GameOver() {
   const [sending, setSending] = useState(false);
 
   const ended = view?.phase === 'over';
+  const outScreen = useGame((s) => s.outScreen);
+  // ero già uscito: a fine partita il pannello torna con una dissolvenza
+  const [wasOut, setWasOut] = useState(false);
+  useEffect(() => {
+    if (outScreen) setWasOut(true);
+    else if (!ended) setWasOut(false);
+  }, [outScreen, ended]);
   useEffect(() => {
     // rientrati a partita già finita (ricarica): si mostra subito; in diretta si aspetta la fine della rivelazione
     if (!over) {
@@ -188,13 +195,29 @@ export function GameOver() {
     return () => clearTimeout(t);
   }, [over, ended, pending]);
 
+  if (view && view.phase === 'playing' && outScreen === 'shown') {
+    return (
+      <section className="gameover is-lost" aria-labelledby="go-title">
+        <h2 id="go-title" className="go-title">HAI PERSO!</h2>
+        <p className="go-sub">Sei fuori dal Battle Royale. Gli altri continuano a giocare.</p>
+        <XpPanel />
+        <div className="go-actions">
+          <button type="button" className="btn big blue" onClick={() => useGame.setState({ outScreen: 'hidden' })}>
+            Guarda
+          </button>
+          <button type="button" className="btn big slate" onClick={() => void api.leave()}>
+            Esci dalla stanza
+          </button>
+        </div>
+      </section>
+    );
+  }
   if (!view || view.phase !== 'over' || !view.result || !shown) return null;
   const lost = view.result.winnerId ? view.result.winnerId !== view.meId : view.result.loserId === view.meId;
-  const animal = view.result.animal;
 
   return (
-    <section className={`gameover ${lost ? 'is-lost' : 'is-won'}`} aria-labelledby="go-title">
-      <div className="go-burst" aria-hidden="true">
+    <section className={`gameover ${lost ? 'is-lost' : 'is-won'} ${wasOut ? 'is-return' : ''}`} aria-labelledby="go-title">
+      {!wasOut && <div className="go-burst" aria-hidden="true">
         {Array.from({ length: 34 }, (_, i) => (
           <span
             key={i}
@@ -209,9 +232,8 @@ export function GameOver() {
             }
           />
         ))}
-      </div>
+      </div>}
       <h2 id="go-title" className="go-title">
-        {animal && <img className="go-icon" src={iconUrl(animal)} alt="" width={64} height={64} />}
         {lost ? 'HAI PERSO!' : 'HAI VINTO!'}
       </h2>
       <p className="go-sub">{view.result.winnerId ? royaleText(view) : lost ? reasonText(view) : `Ha perso ${view.result.loserName}. ${reasonText(view)}`}</p>

@@ -186,6 +186,16 @@ export function LevelTag({ level, className = '' }: { level: number; className?:
   );
 }
 
+/** Battle Royale: quanti giocatori ha fatto fuori, accanto al livello. */
+export function KillTag({ kills }: { kills: number }) {
+  return (
+    <span key={kills} className={`ko-tag ${kills ? 'has-kills' : ''}`} title={`${kills} eliminati`}>
+      <small>KO</small>
+      {kills}
+    </span>
+  );
+}
+
 /** Vittorie di fila: solo la stella e il numero. */
 export function WinStar({ wins }: { wins: number }) {
   return (
@@ -257,4 +267,29 @@ export function CrtCursor() {
     };
   }, []);
   return null;
+}
+
+
+/**
+ * Tiene a schermo l'ultimo valore per `ms` dopo che è diventato null (o è cambiato),
+ * così può uscire con un'animazione invece di sparire di colpo.
+ */
+export function useExit<T extends { id: number }>(value: T | null, ms = 320): { item: T | null; leaving: boolean } {
+  const [state, setState] = useState<{ item: T | null; leaving: boolean }>({ item: value, leaving: false });
+  useEffect(() => {
+    if (value && value.id === state.item?.id) {
+      if (state.leaving || value !== state.item) setState({ item: value, leaving: false });
+      return;
+    }
+    if (!state.item) {
+      setState({ item: value, leaving: false });
+      return;
+    }
+    // il vecchio esce; poi entra il nuovo (se c'è)
+    setState((s) => ({ item: s.item, leaving: true }));
+    const t = setTimeout(() => setState({ item: value, leaving: false }), ms);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return state;
 }
