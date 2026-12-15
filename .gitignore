@@ -3,6 +3,7 @@ dist
 *.log
 .env
 .env.*
-docs/screenshots/
+docs/screenshots/*
+!docs/screenshots/readme/
 .claude/
 .impeccable/

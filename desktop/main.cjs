@@ -20,7 +20,7 @@ function createWindow() {
     height: 800,
     minWidth: 1024,
     minHeight: 640,
-    backgroundColor: '#1d2b22',
+    backgroundColor: '#141a2b',
     title: 'Piattole',
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,

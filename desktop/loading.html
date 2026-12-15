@@ -2,43 +2,124 @@
 <html lang="it">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'" />
     <title>Piattole</title>
     <style>
+      /* stessi caratteri, colori e pannelli del gioco (client/src/design/tokens.css) */
+      @font-face { font-family: 'Jersey 10'; src: url(assets/jersey-10-latin-400-normal.woff2) format('woff2'); }
+      @font-face { font-family: 'Pixelify Sans'; src: url(assets/pixelify-sans-latin-400-normal.woff2) format('woff2'); }
+      :root {
+        --night: #141a2b;
+        --panel: #1f2a3d;
+        --panel-deep: #121a29;
+        --panel-line: #4a5d80;
+        --panel-shadow: #070b14;
+        --ink: #fbf6ec;
+        --ink-faint: #8e9ab3;
+        --outline: #0a0d16;
+        --house: #e8692a;
+        --orange: #fb8c00;
+        --text-outline: 2px 0 0 var(--outline), -2px 0 0 var(--outline), 0 2px 0 var(--outline), 0 -2px 0 var(--outline),
+          2px 2px 0 var(--outline), -2px 2px 0 var(--outline), 2px -2px 0 var(--outline), -2px -2px 0 var(--outline);
+      }
       html, body { height: 100%; margin: 0; }
       body {
         display: grid;
         place-items: center;
-        background: radial-gradient(circle at 50% 40%, #2c4a36, #14201a 75%);
-        color: #f5e8c8;
-        font: 600 18px/1.4 system-ui, sans-serif;
-        text-align: center;
+        background: var(--night);
+        color: var(--ink);
+        font-family: 'Pixelify Sans', ui-monospace, monospace;
+        font-size: 18px;
+        line-height: 1.35;
+        -webkit-font-smoothing: none;
         user-select: none;
+        overflow: hidden;
       }
-      img { width: 120px; height: 120px; image-rendering: pixelated; animation: bob 1.2s ease-in-out infinite; filter: drop-shadow(0 6px 0 #000); }
-      h1 { margin: 12px 0 4px; font-size: 44px; letter-spacing: 2px; text-shadow: 0 4px 0 #000; }
-      p { margin: 0; opacity: 0.85; }
-      small { display: block; margin-top: 18px; opacity: 0.55; font-weight: 400; }
-      @keyframes bob { 50% { transform: translateY(-8px) rotate(-4deg); } }
+      main { display: grid; justify-items: center; gap: 28px; }
+      .logo {
+        width: min(560px, 70vw);
+        height: auto;
+        filter: drop-shadow(3px 0 0 #f3ead8) drop-shadow(-3px 0 0 #f3ead8) drop-shadow(0 3px 0 #f3ead8) drop-shadow(0 -3px 0 #f3ead8)
+          drop-shadow(0 7px 0 var(--outline));
+      }
+      .blk {
+        width: 380px;
+        background: var(--panel);
+        border: 3px solid var(--panel-line);
+        border-radius: 6px;
+        box-shadow: 0 4px 0 var(--panel-shadow);
+      }
+      .blk-head {
+        margin: 0;
+        padding: 6px 12px 4px;
+        background: var(--house);
+        border-bottom: 3px solid var(--panel-shadow);
+        border-radius: 2px 2px 0 0;
+        font-family: 'Jersey 10', 'Pixelify Sans', monospace;
+        font-size: 30px;
+        font-weight: 400;
+        line-height: 1;
+        text-transform: uppercase;
+        text-shadow: var(--text-outline);
+        text-align: center;
+      }
+      .blk-body {
+        margin: 10px;
+        padding: 12px 14px;
+        background: var(--panel-deep);
+        border-radius: 4px;
+        text-align: center;
+      }
+      .msg { margin: 0; }
+      .hint { margin: 8px 0 0; color: var(--ink-faint); font-size: 15px; min-height: 1.35em; }
+      .dots { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+      .dots span {
+        width: 12px;
+        height: 12px;
+        background: var(--orange);
+        border: 2px solid var(--outline);
+        border-radius: 2px;
+        animation: blink 1.2s steps(1) infinite;
+      }
+      .dots span:nth-child(2) { animation-delay: 0.4s; }
+      .dots span:nth-child(3) { animation-delay: 0.8s; }
+      @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+      /* lo stesso velo CRT del gioco, in versione leggera */
+      .crt {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(ellipse 70% 55% at 28% 18%, rgb(255 255 255 / 0.07), transparent 70%),
+          linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 0.2) 50%, transparent 100%) 0 0 / 100% calc(100vh / 270);
+      }
+      @media (prefers-reduced-motion: reduce) { .dots span { animation: none; } }
     </style>
   </head>
   <body>
     <main>
-      <img src="build/icon.png" alt="" />
-      <h1>PIATTOLE</h1>
-      <p id="msg">Connessione al tavolo…</p>
-      <small id="hint"></small>
+      <img class="logo" src="assets/logo.png" alt="Piattole" />
+      <section class="blk" aria-live="polite">
+        <h1 class="blk-head" id="head">Connessione</h1>
+        <div class="blk-body">
+          <p class="msg" id="msg">Connessione al tavolo…</p>
+          <p class="hint" id="hint"></p>
+          <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+      </section>
     </main>
+    <div class="crt" aria-hidden="true"></div>
     <script>
       const en = !navigator.language.toLowerCase().startsWith('it');
-      const msg = document.getElementById('msg');
       const hint = document.getElementById('hint');
-      if (en) msg.textContent = 'Connecting to the table…';
+      if (en) {
+        document.documentElement.lang = 'en';
+        document.getElementById('head').textContent = 'Connecting';
+        document.getElementById('msg').textContent = 'Connecting to the table…';
+      }
       // chiamata dal processo principale finché il server non risponde
       window.waiting = (s) => {
-        hint.textContent = en
-          ? `The server is waking up, it can take up to a minute… (${s}s)`
-          : `Il server si sta svegliando, può volerci fino a un minuto… (${s}s)`;
+        hint.textContent = en ? `The server is waking up… (${s}s)` : `Il server si sta svegliando… (${s}s)`;
       };
     </script>
   </body>

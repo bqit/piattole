@@ -17,6 +17,7 @@
     "files": [
       "main.cjs",
       "loading.html",
+      "assets/**",
       "build/icon.png"
     ],
     "directories": {
