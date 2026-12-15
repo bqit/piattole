@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { desktop } from '../desktop.ts';
+import { useEffect, useRef, useState } from 'react';
 import { sfx } from '../audio/sfx.ts';
 import { SPEEDS, useSettings } from '../settings.ts';
 import { LANGS, setLang } from '../i18n.ts';
@@ -117,6 +118,7 @@ export function SettingsDialog() {
 
       <fieldset className="set-group">
         <legend>Schermo</legend>
+        {desktop && <ScreenMode />}
         <Toggle label="Effetto CRT" checked={s.crt} onChange={(v) => s.set({ crt: v })} />
         <Slider label="Intensità CRT" value={s.crtIntensity} off={!s.crt} onChange={(v) => s.set({ crtIntensity: v })} />
         <Toggle label="Scorrimento lento della luminosità" checked={s.crtRoll} disabled={!s.crt} onChange={(v) => s.set({ crtRoll: v })} />
@@ -147,5 +149,38 @@ export function SettingsDialog() {
       <p className="fine">Restano salvate in questo browser.</p>
       </div>
     </dialog>
+  );
+}
+
+/** Solo nell'app per Windows: finestra o schermo intero (anche con F11). */
+function ScreenMode() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!desktop) return;
+    void desktop.isFullscreen().then(setFull);
+    return desktop.onFullscreen(setFull);
+  }, []);
+  const opts = [
+    { id: false, label: 'Finestra' },
+    { id: true, label: 'Schermo intero' },
+  ];
+  return (
+    <div className="segmented" role="radiogroup" aria-label="Finestra o schermo intero">
+        {opts.map((o) => (
+          <button
+            key={String(o.id)}
+            type="button"
+            role="radio"
+            aria-checked={full === o.id}
+            className="opt"
+            onClick={() => {
+              sfx('click');
+              desktop?.setFullscreen(o.id);
+            }}
+          >
+            {o.label}
+          </button>
+        ))}
+    </div>
   );
 }

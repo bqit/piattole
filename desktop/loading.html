@@ -84,16 +84,54 @@
       .dots span:nth-child(2) { animation-delay: 0.4s; }
       .dots span:nth-child(3) { animation-delay: 0.8s; }
       @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
-      /* lo stesso velo CRT del gioco, in versione leggera */
+      /* lo stesso velo CRT del gioco (client/src/styles.css), sempre acceso */
       .crt {
+        --crt: 1;
+        --crt-lines: 270;
         position: fixed;
         inset: 0;
+        z-index: 100;
         pointer-events: none;
-        background:
-          radial-gradient(ellipse 70% 55% at 28% 18%, rgb(255 255 255 / 0.07), transparent 70%),
-          linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 0.2) 50%, transparent 100%) 0 0 / 100% calc(100vh / 270);
+  background:
+    /* rumore fermo, finissimo */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 180px 180px,
+    /* riflesso del vetro bombato: una luce larga in alto a sinistra e una più debole in basso a destra */
+    radial-gradient(ellipse 70% 55% at 28% 18%, rgb(255 255 255 / calc(0.09 * var(--crt))), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 78% 88%, rgb(255 255 255 / calc(0.035 * var(--crt))), transparent 70%),
+    /* scanline: profilo morbido, una ogni 100vh / --crt-lines */
+    linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / calc(0.22 * var(--crt))) 50%, transparent 100%) 0 0 / 100% calc(100vh / var(--crt-lines)),
+    /* maschera RGB sottile */
+    linear-gradient(to right, rgb(255 40 40 / calc(0.05 * var(--crt))), rgb(40 255 40 / calc(0.05 * var(--crt))), rgb(40 40 255 / calc(0.05 * var(--crt)))) 0 0 / calc(100vw / 480) 100%;
+  background-blend-mode: overlay, normal, normal, normal, normal;
+}
+      .crt::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -30vh;
+  height: 30vh;
+  background: linear-gradient(to bottom, transparent, rgb(255 255 255 / calc(0.035 * var(--crt))), transparent);
+  animation: crt-roll 9s linear infinite;
+  will-change: transform;
+}
+@keyframes crt-roll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(160vh);
+  }
+}
+
+      /* bordi del tubo un poco più scuri */
+      .crt::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse 85% 80% at 50% 50%, transparent 60%, rgb(0 0 0 / 0.45) 100%);
       }
-      @media (prefers-reduced-motion: reduce) { .dots span { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .dots span, .crt::before { animation: none; } }
     </style>
   </head>
   <body>

@@ -6,7 +6,7 @@
 import { memo, useRef } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BACK_KEY, textures } from '../assets.ts';
+import { BACK_KEY, textureListeners, textures } from '../assets.ts';
 import { sfx } from '../audio/sfx.ts';
 import { reduced } from '../settings.ts';
 import { useGame } from '../store.ts';
@@ -50,6 +50,15 @@ export const plateMat = new THREE.MeshBasicMaterial({ color: '#f3ead8', side: TH
 export const shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.38, depthTest: false, depthWrite: false });
 
 const matCache = new Map<string, THREE.MeshBasicMaterial>();
+// un materiale nato prima della sua texture la riceve appena è caricata (es. il dorso del mazzo che si mescola)
+textureListeners.add((key, tex) => {
+  const m = matCache.get(key);
+  if (m && m.map !== tex) {
+    m.map = tex;
+    m.needsUpdate = true;
+  }
+});
+
 export function faceMaterial(key: string): THREE.MeshBasicMaterial {
   let m = matCache.get(key);
   if (!m) {

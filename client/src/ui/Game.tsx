@@ -28,7 +28,7 @@ import { reduced, useSettings } from '../settings.ts';
 import { isMyGiftTurn, isMyOfferTurn, playerName, sortHand, useGame, useIdle } from '../store.ts';
 import { ChatDock } from './ChatDock.tsx';
 import { KillTag, LevelTag, WinStar, animalFromKey, seatColor, useExit, useKeys } from './common.tsx';
-import { useStatus } from './Hud.tsx';
+import { QuitAppButton, useStatus } from './Hud.tsx';
 
 const px = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
@@ -413,6 +413,7 @@ function Sidebar({ view }: { view: ClientView }) {
         >
           Opzioni
         </button>
+        <QuitAppButton className="btn big slate quit-app" label="Esci" />
         <MusicButton />
       </div>
       <ChatDock />

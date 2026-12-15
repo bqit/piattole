@@ -1,3 +1,4 @@
+import { desktop } from '../desktop.ts';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { ANIMALS, ANIMAL_NAMES, countAnimal, loseCountFor, type Animal, type ClientView } from '@piattole/shared';
 import { levelOf } from '../progress.ts';
@@ -55,6 +56,31 @@ function openSettings() {
   useGame.setState({ settingsOpen: true });
 }
 
+/** Solo nell'app per Windows: chiude il gioco. In partita chiede conferma, perché si perde. */
+export function QuitAppButton({ className = 'btn slate', label = 'Esci dal gioco' }: { className?: string; label?: string }) {
+  const playing = useGame((s) => s.view?.phase === 'playing' && !s.view.players.find((p) => p.id === s.view?.meId)?.out);
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (!confirm) return;
+    const t = setTimeout(() => setConfirm(false), 4000);
+    return () => clearTimeout(t);
+  }, [confirm]);
+  if (!desktop) return null;
+  return (
+    <button
+      type="button"
+      className={confirm ? className.replace(/\bslate\b/, 'red') : className}
+      onClick={() => {
+        sfx('click');
+        if (playing && !confirm) return setConfirm(true);
+        desktop!.quit();
+      }}
+    >
+      {confirm ? 'Sicuro? Perdi' : label}
+    </button>
+  );
+}
+
 export function SettingsButton() {
   return (
     <button type="button" className="btn orange" onClick={openSettings}>
@@ -78,6 +104,7 @@ export function TopBar() {
           </span>
         )}
         <SettingsButton />
+        <QuitAppButton />
         {view && (
           <button
             type="button"

@@ -3081,3 +3081,12 @@ html.has-crt-cursor * {
 @media (prefers-reduced-motion: reduce) {
   .metro-stop { transition: none; }
 }
+
+/* app per Windows: Regole, Opzioni ed Esci sulla stessa riga */
+.side-buttons:has(.quit-app) {
+  grid-template-columns: 1fr 1fr 0.8fr;
+}
+.side-buttons:has(.quit-app) .btn.big {
+  font-size: var(--fs-lg);
+  padding-inline: 4px;
+}

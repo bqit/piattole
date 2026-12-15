@@ -1,7 +1,7 @@
 {
   "name": "piattole-desktop",
   "productName": "Piattole",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Piattole per Windows: apre il gioco online e si aggiorna da solo.",
   "author": "Piattole",
   "private": true,
@@ -16,6 +16,7 @@
     "productName": "Piattole",
     "files": [
       "main.cjs",
+      "preload.cjs",
       "loading.html",
       "assets/**",
       "build/icon.png"

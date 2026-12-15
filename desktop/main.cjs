@@ -5,7 +5,7 @@
  * su Render. Il guscio stesso si aggiorna da solo con electron-updater leggendo le Release di GitHub.
  * Se il server sta dormendo (piano gratuito di Render) si vede una schermata d'attesa finché non risponde.
  */
-const { app, BrowserWindow, dialog, shell, Menu, net } = require('electron');
+const { app, BrowserWindow, dialog, shell, Menu, net, ipcMain } = require('electron');
 const path = require('node:path');
 const { autoUpdater } = require('electron-updater');
 
@@ -29,6 +29,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
   Menu.setApplicationMenu(null);
@@ -58,6 +59,9 @@ function createWindow() {
     e.preventDefault();
   });
 
+  win.on('enter-full-screen', () => win.webContents.send('app:fullscreen-changed', true));
+  win.on('leave-full-screen', () => win.webContents.send('app:fullscreen-changed', false));
+
   win.on('closed', () => {
     win = null;
   });
@@ -76,6 +80,24 @@ async function waitForServer() {
     if (s > 6) void win.webContents.executeJavaScript(`window.waiting && window.waiting(${s})`).catch(() => {});
     await new Promise((r) => setTimeout(r, 2000));
   }
+}
+
+/** I comandi che il gioco può dare all'app: solo dalla pagina del gioco. */
+function setupBridge() {
+  const fromGame = (e) => {
+    try {
+      return new URL(e.senderFrame.url).origin === GAME_ORIGIN;
+    } catch {
+      return false;
+    }
+  };
+  ipcMain.on('app:quit', (e) => {
+    if (fromGame(e)) app.quit();
+  });
+  ipcMain.on('app:fullscreen', (e, on) => {
+    if (fromGame(e) && win) win.setFullScreen(!!on);
+  });
+  ipcMain.handle('app:is-fullscreen', () => !!win?.isFullScreen());
 }
 
 function setupUpdates() {
@@ -111,6 +133,7 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.whenReady().then(() => {
+    setupBridge();
     createWindow();
     setupUpdates();
   });

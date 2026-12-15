@@ -11,6 +11,8 @@ export const backUrl = `${BASE}assets/back.webp`;
 
 /** Tutte le texture delle carte, indicizzate per chiave ("rat_3", "back"). */
 export const textures = new Map<string, THREE.Texture>();
+/** Chi vuole sapere quando arriva una texture (i materiali creati prima che fosse caricata). */
+export const textureListeners = new Set<(key: string, tex: THREE.Texture) => void>();
 
 function allTextureJobs(): Array<{ key: string; url: string }> {
   const jobs = [{ key: BACK_KEY, url: backUrl }];
@@ -50,6 +52,7 @@ export async function preloadAssets(onProgress: (done: number, total: number) =>
               tex.generateMipmaps = true;
               tex.minFilter = THREE.LinearMipmapLinearFilter;
               textures.set(key, tex);
+              for (const fn of textureListeners) fn(key, tex);
               tick();
               resolve();
             },

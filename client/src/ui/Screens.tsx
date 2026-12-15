@@ -25,7 +25,7 @@ import { api, lastName, SERVER_URL } from '../net/socket.ts';
 import { useGame } from '../store.ts';
 import { HoldButton, LevelTag, Swatch, WinStar } from './common.tsx';
 import { levelOf, loadXp } from '../progress.ts';
-import { SettingsButton } from './Hud.tsx';
+import { QuitAppButton, SettingsButton } from './Hud.tsx';
 
 const ROOM_PARAM = 'room';
 
@@ -134,6 +134,7 @@ export function Home() {
     <main className="screen home">
       <div className="corner-tools">
         <SettingsButton />
+        <QuitAppButton />
       </div>
       <div className="home-stack">
         <Logo big />
