@@ -13,7 +13,7 @@ export interface Card {
 export type Guess = 'true' | 'false';
 export type LoseReason = 'same-animal' | 'empty-hand' | 'left';
 export type RoomPhase = 'lobby' | 'playing' | 'over';
-export type TurnPhase = 'offer' | 'respond';
+export type TurnPhase = 'offer' | 'respond' | 'gift';
 
 export interface PublicPlayer {
   id: string;
@@ -31,6 +31,10 @@ export interface PublicPlayer {
   isBot: boolean;
   /** Partite vinte in questa stanza (si somma a ogni rivincita). */
   wins: number;
+  /** Battle Royale: già fuori. */
+  out: boolean;
+  /** Ruba / Muta rimasti. */
+  powers: number;
 }
 
 export interface TransitView {
@@ -56,6 +60,8 @@ export interface GameResult {
   loserId: string;
   reason: LoseReason;
   animal: Animal | null;
+  /** Battle Royale: l'ultimo rimasto. Altrimenti null (vincono tutti tranne chi perde). */
+  winnerId?: string | null;
 }
 
 export interface ResultView extends GameResult {
@@ -82,6 +88,10 @@ export interface ClientView {
     removedCount: number;
     loseCount: number;
     passAllowed: boolean;
+    mode: import('./rules.ts').GameMode;
+    turnOrder: import('./rules.ts').TurnOrder;
+    /** Veggente: chi deve regalare una carta e a chi. */
+    gift: { fromId: string; toId: string } | null;
     transit: TransitView | null;
   } | null;
   result: ResultView | null;

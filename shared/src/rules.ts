@@ -45,7 +45,33 @@ export type BotLevel = 'easy' | 'normal' | 'hard';
 export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'normal', 'hard'];
 export const BOT_LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Facile', normal: 'Normale', hard: 'Difficile' };
 
+// ---------- modalità ----------
+export type GameMode = 'classic' | 'royale' | 'steal' | 'seer' | 'shapeshift';
+export const GAME_MODES: readonly GameMode[] = ['classic', 'royale', 'steal', 'seer', 'shapeshift'];
+export const MODE_NAMES: Record<GameMode, string> = {
+  classic: 'Classica',
+  royale: 'Battle Royale',
+  steal: 'Rubacarta',
+  seer: 'Veggente',
+  shapeshift: 'Mutaforma',
+};
+export const MODE_HINTS: Record<GameMode, string> = {
+  classic: 'Il primo che raccoglie troppe carte uguali perde.',
+  royale: 'Chi perde esce dal tavolo; si gioca finché ne resta uno. Le regole si adattano a quanti restano.',
+  steal: 'Due volte a partita, nel tuo turno, puoi rubare una carta a caso dalla mano di un avversario.',
+  seer: 'Se dici «Non è vero» devi dire anche l’animale vero. Se indovini anche quello, regali in più una carta dalla tua mano.',
+  shapeshift: 'Due volte a partita, nel tuo turno, puoi trasformare una carta che hai davanti in un altro animale.',
+};
+/** Usi di Ruba / Muta a testa per partita. */
+export const POWERS_PER_GAME = 2;
+
+/** taker: inizia chi ha preso la carta. rotate: a turni, tocca a chi siede dopo chi l'ha data. */
+export type TurnOrder = 'taker' | 'rotate';
+export const TURN_ORDER_NAMES: Record<TurnOrder, string> = { taker: 'Chi la prende', rotate: 'A turni' };
+
 export interface RoomRules {
+  mode: GameMode;
+  turnOrder: TurnOrder;
   /** Carte a testa; null = automatico (tutto il mazzo diviso in parti uguali). */
   handSize: number | null;
   /** Carte uguali davanti che fanno perdere; null = automatico (4, o 5 in due). */
@@ -53,7 +79,7 @@ export interface RoomRules {
   /** Difficoltà dei bot che riempiono i posti. */
   botLevel: BotLevel;
 }
-export const DEFAULT_RULES: RoomRules = { handSize: null, loseCount: null, botLevel: 'normal' };
+export const DEFAULT_RULES: RoomRules = { mode: 'classic', turnOrder: 'taker', handSize: null, loseCount: null, botLevel: 'normal' };
 export const MIN_HAND_SIZE = 4;
 export const MIN_LOSE_COUNT = 2;
 export const MAX_LOSE_COUNT = 8;

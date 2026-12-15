@@ -50,6 +50,29 @@ export interface ResolvedEvent {
   /** Chi si prende la carta. */
   takerId: string;
   fromId: string;
+  /** Veggente: l'animale detto insieme a «Non è vero». */
+  named?: Animal | null;
+  /** Veggente: ha indovinato anche l'animale, ora regala una carta. */
+  bonus?: boolean;
+  /** Battle Royale: chi è uscito con questa carta. */
+  outId?: string | null;
+}
+
+export interface StolenEvent {
+  byId: string;
+  fromId: string;
+}
+export interface MutatedEvent {
+  byId: string;
+  cardId: number;
+  from: Animal;
+  to: Animal;
+}
+export interface GiftedEvent {
+  fromId: string;
+  toId: string;
+  card: Card;
+  outId?: string | null;
 }
 
 /**
@@ -61,7 +84,10 @@ export type GameEvent =
   | ({ type: 'offered' } & OfferedEvent)
   | ({ type: 'passed' } & PassedEvent)
   | ({ type: 'peeked' } & PeekedEvent)
-  | ({ type: 'resolved' } & ResolvedEvent);
+  | ({ type: 'resolved' } & ResolvedEvent)
+  | ({ type: 'stolen' } & StolenEvent)
+  | ({ type: 'mutated' } & MutatedEvent)
+  | ({ type: 'gifted' } & GiftedEvent);
 
 export interface ServerToClientEvents {
   'state:update': (view: ClientView, event: GameEvent | null) => void;
@@ -86,7 +112,10 @@ export interface ClientToServerEvents {
   'card:offer': (p: { cardId: number; toId: string; claim: Animal }, ack: Ack) => void;
   'card:peek': (ack: Ack<Card>) => void;
   'card:pass': (p: { toId: string; claim: Animal }, ack: Ack) => void;
-  'card:challenge': (p: { guess: Guess }, ack: Ack) => void;
+  'card:challenge': (p: { guess: Guess; animal?: Animal }, ack: Ack) => void;
+  'card:steal': (p: { fromId: string }, ack: Ack) => void;
+  'card:mutate': (p: { cardId: number; animal: Animal }, ack: Ack) => void;
+  'card:gift': (p: { cardId: number }, ack: Ack) => void;
   'chat:send': (p: { text: string }, ack: Ack) => void;
   'chat:react': (p: { reaction: ReactionId }, ack: Ack) => void;
 }

@@ -19,7 +19,8 @@
     "generate:audio": "node --experimental-strip-types scripts/generate-audio.ts",
     "sfx": "node --experimental-strip-types scripts/generate-audio.ts",
     "screens:v6": "node scripts/screens-v6.mjs",
-    "screens:v7": "node scripts/screens-v7.mjs"
+    "screens:v7": "node scripts/screens-v7.mjs",
+    "screens:v8": "node scripts/screens-v8.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

@@ -49,6 +49,14 @@ export interface Pop {
   anim?: 'pop' | 'caught' | 'fooled';
 }
 
+/** Cosa ha risposto qualcuno (È vero / Non è vero / Passo), sopra la carta al centro. */
+export interface Said {
+  id: number;
+  playerId: string;
+  text: string;
+  tone: 'true' | 'false' | 'pass' | 'info';
+}
+
 export interface Bubble {
   id: number;
   text: string;
@@ -87,6 +95,7 @@ interface State {
   handSort: 'animal' | 'arrival';
   /** Scritta che "esplode" al centro (dichiarazione, esito). */
   pop: Pop | null;
+  said: Said | null;
   /** Lampo dello sfondo del colore dell'esito. */
   flash: { at: number; color: 'good' | 'bad' } | null;
   regoleOpen: boolean;
@@ -136,6 +145,7 @@ export const useGame = create<State & Actions>((set, get) => ({
   board: computeBoard(typeof window === 'undefined' ? 1366 : window.innerWidth, typeof window === 'undefined' ? 768 : window.innerHeight),
   handSort: 'animal',
   pop: null,
+  said: null,
   flash: null,
   regoleOpen: false,
   toasts: [],
@@ -150,7 +160,7 @@ export const useGame = create<State & Actions>((set, get) => ({
     const patch: Partial<State> = { view };
     // La carta selezionata non è più in mano, o non è più il mio turno: deseleziona.
     const sel = get().selectedCardId;
-    if (sel !== null && (!view?.myHand.some((c) => c.id === sel) || !isMyOfferTurn(view))) patch.selectedCardId = null;
+    if (sel !== null && (!view?.myHand.some((c) => c.id === sel) || !canPickCard(view))) patch.selectedCardId = null;
     if (!view || view.phase === 'lobby' || (prev && prev.roomCode !== view.roomCode)) {
       Object.assign(patch, { deal: null, reveal: null, move: null, over: null, busy: false } satisfies Partial<State>);
     }
@@ -197,6 +207,16 @@ export function isMyOfferTurn(view: ClientView | null): boolean {
   return !!view && view.phase === 'playing' && view.game?.turnPhase === 'offer' && view.game.activePlayerId === view.meId;
 }
 
+/** Veggente: devo scegliere una carta da regalare. */
+export function isMyGiftTurn(view: ClientView | null): boolean {
+  return !!view && view.phase === 'playing' && view.game?.turnPhase === 'gift' && view.game.gift?.fromId === view.meId;
+}
+
+/** Posso scegliere una carta dalla mano (per offrirla o regalarla). */
+export function canPickCard(view: ClientView | null): boolean {
+  return isMyOfferTurn(view) || isMyGiftTurn(view);
+}
+
 export function isMyResponse(view: ClientView | null): boolean {
   const t = view?.game?.transit;
   return !!view && view.phase === 'playing' && !!t && t.toId === view.meId;
@@ -221,6 +241,11 @@ let popSeq = 0;
 /** Fa "esplodere" una scritta al centro del tavolo. */
 export function showPop(text: string, tone: Pop['tone'], animal?: Animal, extra: Pick<Pop, 'sticky' | 'anim'> = {}): void {
   useGame.setState({ pop: { id: ++popSeq, text, tone, animal, ...extra } });
+}
+
+let saidSeq = 0;
+export function showSaid(playerId: string, text: string, tone: Said['tone']): void {
+  useGame.setState({ said: { id: ++saidSeq, playerId, text, tone } });
 }
 
 // solo in sviluppo: i test Playwright leggono stato e posizioni della mano

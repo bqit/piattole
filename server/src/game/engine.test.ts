@@ -10,6 +10,7 @@ import {
   setupGame,
   type GameState,
   type Result,
+  alive, giftCard, loseCountNow, mutateCard, stealCard,
 } from './engine.ts';
 
 /** Rng deterministico (mulberry32). */
@@ -320,5 +321,78 @@ describe('regole della stanza', () => {
     const r = unwrap(challenge(s, 'B', 'false'));
     expect(r.state.turnPhase).toBe('over');
     expect(r.state.result?.loserId).toBe('B');
+  });
+});
+
+describe('modalità', () => {
+  const rng = () => 0.3;
+  it('a turni: tocca a chi siede dopo chi ha offerto, non a chi prende la carta', () => {
+    const s = setupGame(['A', 'B', 'C'], rng, 0, { turnOrder: 'rotate' });
+    if (!s.ok) throw new Error(s.error);
+    const g = s.value.state;
+    const card = g.hands.A![0]!;
+    const o = offerCard(g, 'A', card.id, 'C', card.animal);
+    if (!o.ok) throw new Error(o.error);
+    const r = challenge(o.value, 'C', 'false'); // sbaglia: la tiene C
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.resolution.takerId).toBe('C');
+    expect(r.value.state.activePlayerId).toBe('B');
+  });
+  it('veggente: con «non è vero» serve l’animale, e se è giusto si regala una carta', () => {
+    const s = setupGame(['A', 'B', 'C'], rng, 0, { mode: 'seer' });
+    if (!s.ok) throw new Error(s.error);
+    const g = s.value.state;
+    const card = g.hands.A![0]!;
+    const lie = card.animal === 'rat' ? 'fly' : 'rat';
+    const o = offerCard(g, 'A', card.id, 'B', lie);
+    if (!o.ok) throw new Error(o.error);
+    expect(challenge(o.value, 'B', 'false').ok).toBe(false);
+    const r = challenge(o.value, 'B', 'false', card.animal);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.resolution.bonus).toBe(true);
+    expect(r.value.state.turnPhase).toBe('gift');
+    const gift = g.hands.B![0]!;
+    const gv = giftCard(r.value.state, 'B', gift.id);
+    if (!gv.ok) throw new Error(gv.error);
+    expect(gv.value.state.penalties.A!.map((c) => c.id)).toEqual([card.id, gift.id]);
+    expect(gv.value.state.turnPhase).toBe('offer');
+  });
+  it('rubacarta: due furti a partita, solo nel proprio turno', () => {
+    const s = setupGame(['A', 'B', 'C'], rng, 0, { mode: 'steal' });
+    if (!s.ok) throw new Error(s.error);
+    let g = s.value.state;
+    expect(stealCard(g, 'B', 'C', rng).ok).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      const r = stealCard(g, 'A', 'B', rng);
+      if (!r.ok) throw new Error(r.error);
+      g = r.value.state;
+    }
+    expect(g.hands.A!.length).toBe(g.hands.B!.length + 4);
+    expect(stealCard(g, 'A', 'B', rng).ok).toBe(false);
+  });
+  it('mutaforma: trasforma una carta davanti, ma non per perdere', () => {
+    const s = setupGame(['A', 'B', 'C'], rng, 0, { mode: 'shapeshift' });
+    if (!s.ok) throw new Error(s.error);
+    const g = s.value.state;
+    g.penalties.A = [{ id: 900, animal: 'rat', variant: 1 }, { id: 901, animal: 'fly', variant: 1 }, { id: 902, animal: 'fly', variant: 2 }, { id: 903, animal: 'fly', variant: 3 }];
+    expect(mutateCard(g, 'A', 900, 'fly').ok).toBe(false);
+    const r = mutateCard(g, 'A', 900, 'spider');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.state.penalties.A![0]!.animal).toBe('spider');
+  });
+  it('battle royale: chi perde esce e si continua finché ne resta uno', () => {
+    const s = setupGame(['A', 'B', 'C'], rng, 0, { mode: 'royale' });
+    if (!s.ok) throw new Error(s.error);
+    const g = s.value.state;
+    const card = g.hands.A![0]!;
+    g.penalties.C = [0, 1, 2].map((k) => ({ id: 800 + k, animal: card.animal, variant: 1 }));
+    const o = offerCard(g, 'A', card.id, 'C', card.animal);
+    if (!o.ok) throw new Error(o.error);
+    const r = challenge(o.value, 'C', 'false');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.resolution.outId).toBe('C');
+    expect(r.value.state.turnPhase).toBe('offer');
+    expect(alive(r.value.state)).toEqual(['A', 'B']);
+    expect(loseCountNow(r.value.state)).toBe(5);
   });
 });

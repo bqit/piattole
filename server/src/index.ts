@@ -26,9 +26,14 @@ import {
   type Guess,
   type ServerToClientEvents,
   type Session,
+  GAME_MODES,
+  MODE_NAMES,
+  TURN_ORDER_NAMES,
+  type GameMode,
+  type TurnOrder,
 } from '@piattole/shared';
 import { decide } from './game/bot.ts';
-import { challenge, offerCard, passCard, peekCard, setupGame, type GameState } from './game/engine.ts';
+import { challenge, giftCard, loseCountNow, mutateCard, offerCard, passCard, peekCard, setupGame, stealCard, type GameState } from './game/engine.ts';
 import {
   addBot,
   addLog,
@@ -38,6 +43,7 @@ import {
   cleanName,
   createRoom,
   describeResult,
+  describeWinner,
   joinError,
   nameOf,
   newPlayer,
@@ -143,6 +149,11 @@ function botDelay(event: GameEvent | null): number {
       return 900 + think * 0.6;
     case 'resolved':
       return 3600 + think;
+    case 'stolen':
+    case 'mutated':
+      return 1300 + think;
+    case 'gifted':
+      return 3000 + think;
   }
 }
 
@@ -167,7 +178,13 @@ function scheduleBot(room: Room, event: GameEvent | null): void {
           ? doPass(room, bot, a.toId, a.claim)
           : a.type === 'peek'
             ? doPeek(room, bot)
-            : doChallenge(room, bot, a.guess);
+            : a.type === 'steal'
+              ? doSteal(room, bot, a.fromId)
+              : a.type === 'mutate'
+                ? doMutate(room, bot, a.cardId, a.animal)
+                : a.type === 'gift'
+                  ? doGift(room, bot, a.cardId)
+                  : doChallenge(room, bot, a.guess, a.animal);
     if (err) console.warn(`[piattole] bot ${bot.name}: ${err}`);
   }, botDelay(event));
 }
@@ -208,20 +225,54 @@ function doPass(room: Room, player: RoomPlayer, toId: string, claim: Animal): st
   return null;
 }
 
-function doChallenge(room: Room, player: RoomPlayer, guess: Guess): string | null {
+function doChallenge(room: Room, player: RoomPlayer, guess: Guess, named?: Animal): string | null {
   if (!room.game || room.phase !== 'playing') return 'Nessuna partita in corso.';
-  const r = challenge(room.game, player.id, guess);
+  const r = challenge(room.game, player.id, guess, named);
   if (!r.ok) return r.error;
   room.game = r.value.state;
   const res = r.value.resolution;
-  const said = guess === 'true' ? '«È vero»' : '«Non è vero»';
+  const said = guess === 'true' ? '«È vero»' : res.named ? `«Non è vero, è ${ANIMAL_NAMES[res.named]}»` : '«Non è vero»';
   addLog(
     room,
     `${player.name} dice ${said}: era ${ANIMAL_NAMES[res.card.animal]}. ` +
-      (res.correct ? `Ha indovinato! La carta va a ${nameOf(room, res.takerId)}.` : `Ha sbagliato! La carta resta a ${player.name}.`),
+      (res.correct ? `Ha indovinato! La carta va a ${nameOf(room, res.takerId)}.` : `Ha sbagliato! La carta resta a ${player.name}.`) +
+      (res.bonus ? ` Ha indovinato anche l'animale: regala una carta a ${nameOf(room, res.takerId)}.` : ''),
   );
+  if (res.outId) addLog(room, `${nameOf(room, res.outId)} è fuori!`);
   finishIfOver(room, r.value.state);
   broadcast(room, { type: 'resolved', ...res });
+  return null;
+}
+
+function doSteal(room: Room, player: RoomPlayer, fromId: string): string | null {
+  if (!room.game || room.phase !== 'playing') return 'Nessuna partita in corso.';
+  const r = stealCard(room.game, player.id, fromId, rng);
+  if (!r.ok) return r.error;
+  room.game = r.value.state;
+  addLog(room, `${player.name} ruba una carta a ${nameOf(room, fromId)}.`);
+  broadcast(room, { type: 'stolen', byId: player.id, fromId });
+  return null;
+}
+
+function doMutate(room: Room, player: RoomPlayer, cardId: number, animal: Animal): string | null {
+  if (!room.game || room.phase !== 'playing') return 'Nessuna partita in corso.';
+  const r = mutateCard(room.game, player.id, cardId, animal);
+  if (!r.ok) return r.error;
+  room.game = r.value.state;
+  addLog(room, `${player.name} trasforma ${ANIMAL_NAMES[r.value.from]} in ${ANIMAL_NAMES[animal]}.`);
+  broadcast(room, { type: 'mutated', byId: player.id, cardId, from: r.value.from, to: animal });
+  return null;
+}
+
+function doGift(room: Room, player: RoomPlayer, cardId: number): string | null {
+  if (!room.game || room.phase !== 'playing') return 'Nessuna partita in corso.';
+  const r = giftCard(room.game, player.id, cardId);
+  if (!r.ok) return r.error;
+  room.game = r.value.state;
+  addLog(room, `${player.name} regala ${ANIMAL_NAMES[r.value.card.animal]} a ${nameOf(room, r.value.toId)}.`);
+  if (r.value.outId) addLog(room, `${nameOf(room, r.value.outId)} è fuori!`);
+  finishIfOver(room, r.value.state);
+  broadcast(room, { type: 'gifted', fromId: player.id, toId: r.value.toId, card: r.value.card, outId: r.value.outId });
   return null;
 }
 
@@ -286,9 +337,11 @@ function finishIfOver(room: Room, g: GameState): void {
     room.phase = 'over';
     room.result = g.result;
     room.resultName = nameOf(room, g.result.loserId);
-    addLog(room, describeResult(room, g.result));
+    addLog(room, describeResult(room, g.result) + describeWinner(room, g.result));
     room.gamesPlayed++;
-    for (const p of room.players) if (p.id !== g.result.loserId) p.wins++;
+    // Battle Royale: vince solo l'ultimo rimasto
+    for (const p of room.players)
+      if (g.result.winnerId ? p.id === g.result.winnerId : p.id !== g.result.loserId) p.wins++;
   }
 }
 
@@ -382,7 +435,9 @@ io.on('connection', (socket: PSocket) => {
 
     const r = setupGame(room.players.map((x) => x.id), rng, undefined, {
       handSize: effectiveHandSize(room.rules, n),
-      loseCount: effectiveLoseCount(room.rules, n),
+      loseCount: room.rules.loseCount == null ? undefined : effectiveLoseCount(room.rules, n),
+      mode: room.rules.mode,
+      turnOrder: room.rules.turnOrder,
     });
     if (!r.ok) return ack({ ok: false, error: r.error });
     room.game = r.value.state;
@@ -391,6 +446,7 @@ io.on('connection', (socket: PSocket) => {
     room.log = [];
     addLog(
       room,
+      `${MODE_NAMES[room.rules.mode]}${room.rules.turnOrder === 'rotate' ? ', a turni' : ''}. ` +
       `Partita iniziata con ${n} giocatori: ${r.value.deal.order.length / n} carte a testa.` +
         (r.value.deal.removedCount ? ` ${r.value.deal.removedCount} messe da parte coperte.` : '') +
         ` Inizia ${nameOf(room, room.game.activePlayerId)}.`,
@@ -443,7 +499,29 @@ io.on('connection', (socket: PSocket) => {
     if (!c) return ack({ ok: false, error: 'Nessuna partita in corso.' });
     const guess = p?.guess;
     if (guess !== 'true' && guess !== 'false') return ack({ ok: false, error: 'Risposta non valida.' });
-    const err = doChallenge(c.room, c.player, guess);
+    const err = doChallenge(c.room, c.player, guess, isAnimal(p?.animal) ? p.animal : undefined);
+    ack(err ? { ok: false, error: err } : { ok: true });
+  });
+
+  socket.on('card:steal', (p, ack) => {
+    const c = playing(socket);
+    if (!c) return ack({ ok: false, error: 'Nessuna partita in corso.' });
+    const err = doSteal(c.room, c.player, String(p?.fromId));
+    ack(err ? { ok: false, error: err } : { ok: true });
+  });
+
+  socket.on('card:mutate', (p, ack) => {
+    const c = playing(socket);
+    if (!c) return ack({ ok: false, error: 'Nessuna partita in corso.' });
+    if (!isAnimal(p?.animal)) return ack({ ok: false, error: 'Animale non valido.' });
+    const err = doMutate(c.room, c.player, Number(p.cardId), p.animal);
+    ack(err ? { ok: false, error: err } : { ok: true });
+  });
+
+  socket.on('card:gift', (p, ack) => {
+    const c = playing(socket);
+    if (!c) return ack({ ok: false, error: 'Nessuna partita in corso.' });
+    const err = doGift(c.room, c.player, Number(p?.cardId));
     ack(err ? { ok: false, error: err } : { ok: true });
   });
 
@@ -472,6 +550,16 @@ io.on('connection', (socket: PSocket) => {
       if (v === null) room.rules.loseCount = null;
       else if (Number.isInteger(v) && (v as number) >= MIN_LOSE_COUNT && (v as number) <= MAX_LOSE_COUNT) room.rules.loseCount = v as number;
       else return ack({ ok: false, error: `Carte uguali per perdere: da ${MIN_LOSE_COUNT} a ${MAX_LOSE_COUNT}.` });
+    }
+    if (p && 'mode' in p) {
+      if (!GAME_MODES.includes(p.mode as GameMode)) return ack({ ok: false, error: 'Modalità non valida.' });
+      room.rules.mode = p.mode as GameMode;
+      announce(room, `Modalità: ${MODE_NAMES[room.rules.mode]}.`);
+    }
+    if (p && 'turnOrder' in p) {
+      if (p.turnOrder !== 'taker' && p.turnOrder !== 'rotate') return ack({ ok: false, error: 'Ordine dei turni non valido.' });
+      room.rules.turnOrder = p.turnOrder as TurnOrder;
+      announce(room, `Turni: ${TURN_ORDER_NAMES[room.rules.turnOrder].toLowerCase()}.`);
     }
     if (p && 'botLevel' in p) {
       if (!BOT_LEVELS.includes(p.botLevel as BotLevel)) return ack({ ok: false, error: 'Difficoltà non valida.' });

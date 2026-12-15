@@ -1,5 +1,5 @@
 import { loseCountFor, passAllowedFor, DEFAULT_RULES, type ClientView, type PublicPlayer } from '@piattole/shared';
-import { canPass } from './game/engine.ts';
+import { alive, canPass, loseCountNow } from './game/engine.ts';
 import { nameOf, type Room } from './room.ts';
 
 /**
@@ -20,17 +20,22 @@ export function buildView(room: Room, playerId: string): ClientView {
     penalties: g?.penalties[p.id]?.map((c) => ({ ...c })) ?? [],
     isBot: p.isBot ?? false,
     wins: p.wins ?? 0,
+    out: !!g && (g.eliminated ?? []).includes(p.id),
+    powers: g?.powers?.[p.id] ?? 0,
   }));
 
   let game: ClientView['game'] = null;
   if (g) {
     const t = g.transit;
     game = {
-      turnPhase: g.turnPhase === 'respond' ? 'respond' : 'offer',
+      turnPhase: g.turnPhase === 'respond' ? 'respond' : g.turnPhase === 'gift' ? 'gift' : 'offer',
       activePlayerId: g.activePlayerId,
       removedCount: g.removed.length,
-      loseCount: g.loseCount ?? loseCountFor(g.playerIds.length),
-      passAllowed: passAllowedFor(g.playerIds.length),
+      loseCount: loseCountNow(g),
+      passAllowed: passAllowedFor(alive(g).length),
+      mode: g.mode ?? 'classic',
+      turnOrder: g.turnOrder ?? 'taker',
+      gift: g.gift ? { fromId: g.gift.fromId, toId: g.gift.toId } : null,
       transit: t
         ? {
             serial: t.serial,

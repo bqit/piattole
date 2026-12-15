@@ -15,7 +15,7 @@ import {
 } from '@piattole/shared';
 import { sfx } from '../audio/sfx.ts';
 import { reduced, timeScale } from '../settings.ts';
-import { isMyOfferTurn, isMyResponse, playerName, showPop, useGame } from '../store.ts';
+import { isMyGiftTurn, isMyOfferTurn, isMyResponse, playerName, showPop, showSaid, useGame } from '../store.ts';
 import { OFFER_FLIGHT, PEEK_TIME, REVEAL_CENTER, REVEAL_FLIP, REVEAL_FLY, REVEAL_SUSPENSE, REVEAL_TOTAL, TO_PENALTY, dealDuration } from '../timing.ts';
 
 interface Item {
@@ -143,12 +143,18 @@ function apply(item: Item, skip: boolean): number {
       break;
     }
     case 'peeked': {
+      showSaid(event.byId, 'Passo!', 'pass');
       g.setView(view);
       ms = PEEK_TIME * ts * 1000;
       if (event.byId === view.meId) sfx('card_peek');
       break;
     }
     case 'resolved': {
+      showSaid(
+        event.guesserId,
+        event.guess === 'true' ? 'È vero!' : event.named ? `Non è vero: è ${claimPhrase(event.named).replace(/^È /i, '')}!` : 'Non è vero!',
+        event.guess === 'true' ? 'true' : 'false',
+      );
       const logFrom = (prev?.log.at(-1)?.seq ?? -1) + 1;
       // la dichiarazione è rimasta a schermo fino a qui: ora si risponde, e la scritta lascia il posto alla rivelazione
       useGame.setState({ reveal: { ...event, startAt: now, ts, active: true, logFrom }, move: null, selectedCardId: null, pop: null });
@@ -184,11 +190,58 @@ function apply(item: Item, skip: boolean): number {
         if (r && r.serial === event.serial) useGame.setState({ reveal: { ...r, active: false } });
       });
       later(ms, () => useGame.setState({ reveal: null }));
+      if (event.bonus)
+        later(ms - 200, () => {
+          sfx('right');
+          showPop(
+            event.guesserId === view.meId ? 'HAI VISTO GIUSTO!\nREGALA UNA CARTA' : `${playerName(view, event.guesserId).toUpperCase()} HA VISTO GIUSTO!`,
+            'good',
+            event.card.animal,
+          );
+        });
+      if (event.outId) later(ms - 100, () => showOut(view, event.outId!));
+      break;
+    }
+    case 'stolen': {
+      g.setView(view);
+      sfx('card_pass');
+      const me = view.meId;
+      const text =
+        event.byId === me
+          ? `RUBI A ${playerName(view, event.fromId).toUpperCase()}!`
+          : event.fromId === me
+            ? `${playerName(view, event.byId).toUpperCase()} TI RUBA UNA CARTA!`
+            : `${playerName(view, event.byId).toUpperCase()} RUBA A ${playerName(view, event.fromId).toUpperCase()}`;
+      showPop(text, event.fromId === me ? 'bad' : 'info');
+      ms = 1300 * ts;
+      break;
+    }
+    case 'mutated': {
+      g.setView(view);
+      sfx('flip');
+      const who = event.byId === view.meId ? 'TRASFORMI' : `${playerName(view, event.byId).toUpperCase()} TRASFORMA`;
+      showPop(`${who}\n${ANIMAL_NAMES[event.from].toUpperCase()} → ${ANIMAL_NAMES[event.to].toUpperCase()}`, 'info', event.to);
+      ms = 1500 * ts;
+      break;
+    }
+    case 'gifted': {
+      g.setView(view);
+      sfx('card_pass');
+      const to = event.toId === view.meId ? 'TI REGALA' : `REGALA A ${playerName(view, event.toId).toUpperCase()}`;
+      showPop(`${playerName(view, event.fromId).toUpperCase()} ${to}\n${claimPhrase(event.card.animal).toUpperCase()}`, event.toId === view.meId ? 'bad' : 'info', event.card.animal);
+      ms = 1600 * ts;
+      if (event.outId) later(ms - 100, () => showOut(view, event.outId!));
       break;
     }
   }
   afterEffects(prev, view, ms, false);
   return ms;
+}
+
+/** Battle Royale: qualcuno esce dal tavolo. */
+function showOut(view: ClientView, id: string): void {
+  sfx(id === view.meId ? 'lose' : 'warn');
+  showPop(id === view.meId ? 'SEI FUORI!' : `${playerName(view, id).toUpperCase()} È FUORI!`, id === view.meId ? 'bad' : 'info');
 }
 
 /** Suoni e segnali che dipendono dal confronto tra la vista vecchia e quella nuova. */
@@ -197,8 +250,8 @@ function afterEffects(prev: ClientView | null, view: ClientView, delay: number, 
   const me = view.meId;
 
   // Tocca a me (offrire o rispondere): un rintocco quando l'animazione finisce.
-  const wasMine = isMyOfferTurn(prev) || isMyResponse(prev);
-  const isMine = isMyOfferTurn(view) || (isMyResponse(view) && !view.game?.transit?.peeked);
+  const wasMine = isMyOfferTurn(prev) || isMyResponse(prev) || isMyGiftTurn(prev);
+  const isMine = isMyOfferTurn(view) || isMyGiftTurn(view) || (isMyResponse(view) && !view.game?.transit?.peeked);
   if (isMine && !wasMine && !skip) later(delay, () => sfx('turn'));
 
   // Penalità: "pop" quando la carta si impila, avviso a una carta dalla sconfitta.
@@ -226,7 +279,8 @@ function afterEffects(prev: ClientView | null, view: ClientView, delay: number, 
     useGame.setState({ overPending: true });
     later(delay, () => {
       useGame.setState({ over: { startAt: performance.now(), loserId }, overPending: false });
-      if (!skip) sfx(loserId === me ? 'lose' : 'win');
+      const lost = view.result?.winnerId ? view.result.winnerId !== me : loserId === me;
+      if (!skip) sfx(lost ? 'lose' : 'win');
     });
   }
   if (view.phase !== 'over' && useGame.getState().over) useGame.setState({ over: null });

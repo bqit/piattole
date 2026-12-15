@@ -15,6 +15,10 @@ import {
   type Card,
   type GameResult,
   type Guess,
+  type GameMode,
+  type TurnOrder,
+  type LoseReason,
+  POWERS_PER_GAME,
 } from '@piattole/shared';
 
 export type Rng = () => number;
@@ -37,7 +41,7 @@ export interface GameState {
   hands: Record<string, Card[]>;
   penalties: Record<string, Card[]>;
   removed: Card[];
-  turnPhase: 'offer' | 'respond' | 'over';
+  turnPhase: 'offer' | 'respond' | 'gift' | 'over';
   /** In fase "offer": chi deve offrire. In fase "respond": chi deve rispondere. */
   activePlayerId: string;
   transit: TransitState | null;
@@ -45,6 +49,16 @@ export interface GameState {
   nextSerial: number;
   /** Carte uguali davanti che fanno perdere (regola della stanza). */
   loseCount: number;
+  mode?: GameMode;
+  turnOrder?: TurnOrder;
+  /** loseCount segue il numero di giocatori rimasti (Battle Royale con regole automatiche). */
+  loseCountAuto?: boolean;
+  /** Battle Royale: chi è uscito, in ordine. */
+  eliminated?: string[];
+  /** Ruba / Muta rimasti a testa. */
+  powers?: Record<string, number>;
+  /** Veggente: chi deve regalare una carta a chi, e chi aveva offerto (per il turno dopo). */
+  gift?: { fromId: string; toId: string; offererId: string } | null;
 }
 
 export interface SetupOptions {
@@ -52,6 +66,8 @@ export interface SetupOptions {
   handSize?: number;
   /** Carte uguali che fanno perdere; senza, 4 (5 in due). */
   loseCount?: number;
+  mode?: GameMode;
+  turnOrder?: TurnOrder;
 }
 
 export interface DealInfo {
@@ -68,6 +84,9 @@ export interface Resolution {
   correct: boolean;
   takerId: string;
   fromId: string;
+  named: Animal | null;
+  bonus: boolean;
+  outId: string | null;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -162,15 +181,44 @@ export function setupGame(
     result: null,
     nextSerial: 1,
     loseCount: opts.loseCount ?? loseCountFor(n),
+    mode: opts.mode ?? 'classic',
+    turnOrder: opts.turnOrder ?? 'taker',
+    loseCountAuto: opts.loseCount == null,
+    eliminated: [],
+    powers: Object.fromEntries(playerIds.map((id) => [id, POWERS_PER_GAME])),
+    gift: null,
   };
   return ok({ state, deal: { order, removedCount: removed.length } });
+}
+
+/** Chi è ancora al tavolo (in Battle Royale chi perde esce). */
+export function alive(state: GameState): string[] {
+  const out = state.eliminated ?? [];
+  return state.playerIds.filter((p) => !out.includes(p));
+}
+
+/** Carte uguali che fanno perdere adesso. */
+export function loseCountNow(state: GameState): number {
+  return state.loseCountAuto && state.mode === 'royale' ? loseCountFor(alive(state).length) : state.loseCount;
+}
+
+/** Il prossimo giocatore ancora in gioco dopo `id`, in ordine di posto. */
+function nextAlive(state: GameState, id: string): string {
+  const n = state.playerIds.length;
+  const i = state.playerIds.indexOf(id);
+  const out = state.eliminated ?? [];
+  for (let k = 1; k <= n; k++) {
+    const p = state.playerIds[(i + k) % n] as string;
+    if (!out.includes(p)) return p;
+  }
+  return id;
 }
 
 /** A chi può essere passata la carta in viaggio adesso. */
 export function passTargets(state: GameState): string[] {
   const t = state.transit;
-  if (!t || !passAllowedFor(state.playerIds.length)) return [];
-  return state.playerIds.filter((p) => p !== t.toId && !t.seenBy.includes(p));
+  if (!t || !passAllowedFor(alive(state).length)) return [];
+  return alive(state).filter((p) => p !== t.toId && !t.seenBy.includes(p));
 }
 
 export function canPass(state: GameState): boolean {
@@ -190,7 +238,7 @@ export function offerCard(
   if (state.activePlayerId !== playerId) return fail('Non è il tuo turno.');
   if (!isAnimal(claim)) return fail('Animale non valido.');
   if (toId === playerId) return fail('Non puoi dare la carta a te stesso.');
-  if (!state.playerIds.includes(toId)) return fail('Giocatore non valido.');
+  if (!alive(state).includes(toId)) return fail('Giocatore non valido.');
   const idx = hand(state, playerId).findIndex((c) => c.id === cardId);
   if (idx < 0) return fail('Quella carta non è nella tua mano.');
 
@@ -216,7 +264,7 @@ export function peekCard(state: GameState, playerId: string): Result<{ state: Ga
   const t = state.transit;
   if (state.turnPhase !== 'respond' || !t) return fail('Non c’è nessuna carta da guardare.');
   if (t.toId !== playerId) return fail('La carta non è per te.');
-  if (!passAllowedFor(state.playerIds.length)) return fail('In 2 giocatori non si può passare.');
+  if (!passAllowedFor(alive(state).length)) return fail('In 2 giocatori non si può passare.');
   if (t.peeked) return ok({ state, card: t.card });
   if (!canPass(state)) return fail('Tutti gli altri hanno già visto la carta: devi accettare la sfida.');
 
@@ -232,11 +280,11 @@ export function passCard(state: GameState, playerId: string, toId: string, claim
   const t = state.transit;
   if (state.turnPhase !== 'respond' || !t) return fail('Non c’è nessuna carta da passare.');
   if (t.toId !== playerId) return fail('La carta non è per te.');
-  if (!passAllowedFor(state.playerIds.length)) return fail('In 2 giocatori non si può passare.');
+  if (!passAllowedFor(alive(state).length)) return fail('In 2 giocatori non si può passare.');
   if (!isAnimal(claim)) return fail('Animale non valido.');
   if (!t.peeked) return fail('Prima di passarla devi guardarla.');
   if (toId === playerId) return fail('Non puoi passarla a te stesso.');
-  if (!state.playerIds.includes(toId)) return fail('Giocatore non valido.');
+  if (!alive(state).includes(toId)) return fail('Giocatore non valido.');
   if (t.seenBy.includes(toId)) return fail('Quel giocatore ha già visto la carta.');
 
   const next = clone(state);
@@ -249,20 +297,68 @@ export function passCard(state: GameState, playerId: string, toId: string, claim
   return ok(next);
 }
 
+/** Perde `id`: fine partita, o in Battle Royale esce dal tavolo. Restituisce true se la partita è finita. */
+function lose(next: GameState, id: string, reason: LoseReason, animal: Animal | null): boolean {
+  if (next.mode === 'royale' && alive(next).length > 2) {
+    next.eliminated = [...(next.eliminated ?? []), id];
+    // la sua mano esce dal gioco
+    next.removed.push(...hand(next, id));
+    next.hands[id] = [];
+    return false;
+  }
+  next.turnPhase = 'over';
+  next.activePlayerId = id;
+  next.transit = null;
+  next.gift = null;
+  const rest = alive(next).filter((p) => p !== id);
+  next.result = next.mode === 'royale' ? { loserId: id, reason, animal, winnerId: rest[0] ?? null } : { loserId: id, reason, animal };
+  if (next.mode === 'royale') next.eliminated = [...(next.eliminated ?? []), id];
+  return true;
+}
+
+/** Controlla se chi ha appena preso una carta ha perso. Restituisce l'id di chi è uscito (Royale) o null. */
+function checkTaker(next: GameState, takerId: string, animal: Animal): { over: boolean; outId: string | null } {
+  const same = penalties(next, takerId).filter((c) => c.animal === animal).length;
+  if (same >= loseCountNow(next)) {
+    const over = lose(next, takerId, 'same-animal', animal);
+    return { over, outId: over ? null : takerId };
+  }
+  return { over: false, outId: null };
+}
+
+/** Chi inizia il turno successivo; chi deve iniziare senza carte perde (o esce). */
+function startNextTurn(next: GameState, takerId: string, offererId: string): void {
+  next.turnPhase = 'offer';
+  next.gift = null;
+  const out = next.eliminated ?? [];
+  let starter = next.turnOrder === 'rotate' ? nextAlive(next, offererId) : out.includes(takerId) ? nextAlive(next, takerId) : takerId;
+  for (let guard = 0; guard < next.playerIds.length; guard++) {
+    next.activePlayerId = starter;
+    if (hand(next, starter).length > 0) return;
+    if (lose(next, starter, 'empty-hand', null)) return;
+    starter = nextAlive(next, starter);
+  }
+}
+
 /**
  * Il ricevente accetta la sfida: "vero" o "falso" rispetto all'ultima dichiarazione.
  * Se indovina, la carta va a chi gliel'ha passata per ultimo; altrimenti la tiene lui.
+ * Veggente: con "falso" va detto anche l'animale; se è giusto si regala una carta in più.
  */
 export function challenge(
   state: GameState,
   playerId: string,
   guess: Guess,
+  named?: Animal | null,
 ): Result<{ state: GameState; resolution: Resolution }> {
   const t = state.transit;
   if (state.turnPhase !== 'respond' || !t) return fail('Non c’è nessuna carta da girare.');
   if (t.toId !== playerId) return fail('La carta non è per te.');
   if (guess !== 'true' && guess !== 'false') return fail('Risposta non valida.');
   if (t.peeked) return fail('Hai guardato la carta: ora devi passarla.');
+  const seer = state.mode === 'seer' && guess === 'false';
+  if (seer && !isAnimal(named)) return fail('Di’ anche quale animale pensi che sia.');
+  if (seer && named === t.claim) return fail('Se non è vero, non può essere l’animale dichiarato.');
 
   const claimIsTrue = t.card.animal === t.claim;
   const correct = (guess === 'true') === claimIsTrue;
@@ -271,6 +367,9 @@ export function challenge(
   const next = clone(state);
   next.transit = null;
   penalties(next, takerId).push(t.card);
+
+  const { over, outId } = checkTaker(next, takerId, t.card.animal);
+  const bonus = seer && correct && named === t.card.animal && !over && !outId && hand(next, playerId).length >= 2;
 
   const resolution: Resolution = {
     serial: t.serial,
@@ -281,22 +380,66 @@ export function challenge(
     correct,
     takerId,
     fromId: t.fromId,
+    named: seer ? (named as Animal) : null,
+    bonus,
+    outId,
   };
+  if (over) return ok({ state: next, resolution });
 
-  const sameAnimal = penalties(next, takerId).filter((c) => c.animal === t.card.animal).length;
-  if (sameAnimal >= (next.loseCount ?? loseCountFor(next.playerIds.length))) {
-    next.turnPhase = 'over';
-    next.activePlayerId = takerId;
-    next.result = { loserId: takerId, reason: 'same-animal', animal: t.card.animal };
+  if (bonus) {
+    next.turnPhase = 'gift';
+    next.activePlayerId = playerId;
+    next.gift = { fromId: playerId, toId: takerId, offererId: t.originalOffererId };
     return ok({ state: next, resolution });
   }
-
-  // Chi si è preso la carta inizia il turno successivo.
-  next.turnPhase = 'offer';
-  next.activePlayerId = takerId;
-  if (hand(next, takerId).length === 0) {
-    next.turnPhase = 'over';
-    next.result = { loserId: takerId, reason: 'empty-hand', animal: null };
-  }
+  startNextTurn(next, takerId, t.originalOffererId);
   return ok({ state: next, resolution });
+}
+
+/** Veggente: chi ha indovinato anche l'animale regala una carta della sua mano (scoperta, conta come presa). */
+export function giftCard(state: GameState, playerId: string, cardId: number): Result<{ state: GameState; card: Card; toId: string; outId: string | null }> {
+  const g = state.gift;
+  if (state.turnPhase !== 'gift' || !g) return fail('Non c’è nessuna carta da regalare.');
+  if (g.fromId !== playerId) return fail('Non tocca a te.');
+  const idx = hand(state, playerId).findIndex((c) => c.id === cardId);
+  if (idx < 0) return fail('Quella carta non è nella tua mano.');
+  const next = clone(state);
+  const [card] = hand(next, playerId).splice(idx, 1) as [Card];
+  penalties(next, g.toId).push(card);
+  const { over, outId } = checkTaker(next, g.toId, card.animal);
+  if (!over) startNextTurn(next, g.toId, g.offererId);
+  return ok({ state: next, card, toId: g.toId, outId });
+}
+
+/** Rubacarta: nel proprio turno, prima di offrire, prende una carta a caso dalla mano di un avversario. */
+export function stealCard(state: GameState, playerId: string, fromId: string, rng: Rng): Result<{ state: GameState; card: Card }> {
+  if (state.mode !== 'steal') return fail('In questa modalità non si ruba.');
+  if (state.turnPhase !== 'offer' || state.activePlayerId !== playerId) return fail('Puoi rubare solo nel tuo turno.');
+  if ((state.powers?.[playerId] ?? 0) <= 0) return fail('Hai già rubato tutte le volte che potevi.');
+  if (fromId === playerId || !alive(state).includes(fromId)) return fail('Giocatore non valido.');
+  if (hand(state, fromId).length < 2) return fail('Ha troppe poche carte per rubargliene una.');
+  const next = clone(state);
+  const from = hand(next, fromId);
+  const [card] = from.splice(Math.floor(rng() * from.length), 1) as [Card];
+  hand(next, playerId).push(card);
+  next.powers = { ...next.powers, [playerId]: (next.powers?.[playerId] ?? 1) - 1 };
+  return ok({ state: next, card });
+}
+
+/** Mutaforma: nel proprio turno trasforma una carta che ha davanti in un altro animale. */
+export function mutateCard(state: GameState, playerId: string, cardId: number, animal: Animal): Result<{ state: GameState; from: Animal }> {
+  if (state.mode !== 'shapeshift') return fail('In questa modalità non si trasforma.');
+  if (state.turnPhase !== 'offer' || state.activePlayerId !== playerId) return fail('Puoi trasformare solo nel tuo turno.');
+  if ((state.powers?.[playerId] ?? 0) <= 0) return fail('Hai già usato tutte le trasformazioni.');
+  if (!isAnimal(animal)) return fail('Animale non valido.');
+  const card = penalties(state, playerId).find((c) => c.id === cardId);
+  if (!card) return fail('Puoi trasformare solo una carta che hai davanti.');
+  if (card.animal === animal) return fail('È già quell’animale.');
+  if (penalties(state, playerId).filter((c) => c.animal === animal).length + 1 >= loseCountNow(state))
+    return fail('Così perderesti: scegli un altro animale.');
+  const next = clone(state);
+  const c = penalties(next, playerId).find((x) => x.id === cardId)!;
+  c.animal = animal;
+  next.powers = { ...next.powers, [playerId]: (next.powers?.[playerId] ?? 1) - 1 };
+  return ok({ state: next, from: card.animal });
 }

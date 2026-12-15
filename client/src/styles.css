@@ -2202,3 +2202,204 @@ dialog .crt {
 .opp-pick-pens .opp-none {
   white-space: nowrap;
 }
+
+/* ---------- le mie carte davanti, a sinistra del tavolo ---------- */
+.my-pens {
+  position: absolute;
+  z-index: 3;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: auto;
+}
+.my-pen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: pen-pop 0.55s var(--ease-pop) both;
+}
+.my-pen img {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 0 0 var(--card-edge)) drop-shadow(-2px 0 0 var(--card-edge)) drop-shadow(0 2px 0 var(--card-edge))
+    drop-shadow(0 -2px 0 var(--card-edge)) drop-shadow(0 5px 0 var(--outline));
+}
+.my-pen b {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--pop-color, var(--ink));
+  text-shadow:
+    3px 0 0 var(--card-edge), -3px 0 0 var(--card-edge), 0 3px 0 var(--card-edge), 0 -3px 0 var(--card-edge),
+    2px 2px 0 var(--card-edge), -2px -2px 0 var(--card-edge), 2px -2px 0 var(--card-edge), -2px 2px 0 var(--card-edge),
+    0 6px 0 var(--outline);
+  animation: pen-pop 0.4s var(--ease-pop) both;
+}
+.my-pen b small {
+  font-size: 0.6em;
+}
+.my-pen.is-danger img {
+  animation: pen-wiggle 0.9s ease-in-out infinite;
+}
+@keyframes pen-pop {
+  0% { transform: scale(0.2) rotate(-10deg); opacity: 0; }
+  60% { transform: scale(1.25) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes pen-wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-8deg); }
+  75% { transform: rotate(8deg); }
+}
+@keyframes said-pop {
+  0% { transform: translate(-100%, 0) scale(0.3); opacity: 0; }
+  60% { transform: translate(-100%, 0) scale(1.15); opacity: 1; }
+  100% { transform: translate(-100%, 0) scale(1); }
+}
+
+/* ---------- cosa ha risposto qualcuno ---------- */
+.said {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-100%, 0);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2vw, 34px);
+  color: var(--card-edge);
+  text-shadow:
+    3px 0 0 var(--outline), -3px 0 0 var(--outline), 0 3px 0 var(--outline), 0 -3px 0 var(--outline),
+    2px 2px 0 var(--outline), -2px -2px 0 var(--outline), 2px -2px 0 var(--outline), -2px 2px 0 var(--outline),
+    0 6px 0 rgb(0 0 0 / 0.5);
+  animation: said-pop 0.45s var(--ease-pop) both;
+}
+.said b {
+  font-weight: 400;
+  color: var(--seat);
+}
+.said-true span {
+  color: #7fc8ff;
+}
+.said-false span {
+  color: #ff8a7a;
+}
+.said-pass span {
+  color: #ffc26b;
+}
+.opp.is-out {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+.choice-hint.big-hint {
+  font-size: var(--fs-lg);
+  flex: 1;
+}
+
+/* ---------- regole della lobby: riquadro laterale che si apre ---------- */
+.rules-side {
+  position: fixed;
+  z-index: 5;
+  top: 84px;
+  right: var(--s4);
+  width: 260px;
+  max-height: calc(100vh - 84px - var(--s4));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel);
+  border: var(--border) solid var(--panel-line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 0 var(--panel-shadow);
+  transition: width 220ms var(--ease-out);
+}
+.rules-side.is-open {
+  width: min(400px, calc(100vw - 2 * var(--s4)));
+}
+.rules-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'title chev' 'mode chev';
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.rules-toggle:hover {
+  filter: brightness(1.15);
+}
+.rules-toggle .lobby-sub {
+  grid-area: title;
+  margin: 0;
+}
+.rules-mode {
+  grid-area: mode;
+  color: var(--house, var(--orange));
+  font-family: var(--font-display);
+}
+.rules-chevron {
+  grid-area: chev;
+  font-size: var(--fs-xl);
+}
+.rules-short {
+  margin: 0;
+  padding: 0 var(--s3) var(--s3);
+}
+.rules-side .rules-panel {
+  margin: 0 var(--s2) var(--s2);
+  overflow-y: auto;
+  animation: rise 0.2s var(--ease-out) both;
+}
+.rule-col {
+  display: grid;
+  gap: 6px;
+}
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px;
+}
+.mode-grid .btn {
+  min-height: 36px;
+  font-size: var(--fs-md);
+  --press: 3px;
+}
+.mode-hint {
+  margin: 0;
+}
+/* con le regole aperte la lobby si stringe e si sposta nello spazio libero, senza finire sotto il riquadro */
+@media (min-width: 1100px) {
+  .screen {
+    transition: padding 220ms var(--ease-out);
+  }
+  .screen:has(.rules-side.is-open) {
+    padding-left: 364px;
+    padding-right: calc(400px + 2 * var(--s4));
+  }
+  /* posti più stretti: si lascia spazio al nome */
+  .screen:has(.rules-side.is-open) .seat-state {
+    display: none;
+  }
+}
+.rules-side .rules-panel {
+  overflow-x: hidden;
+  min-width: 0;
+}
+.rules-side .rule-row {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}

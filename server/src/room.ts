@@ -1,3 +1,4 @@
+import { loseCountNow } from './game/engine.ts';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
   CHAT_HISTORY,
@@ -222,7 +223,7 @@ export function describeResult(room: Room, r: GameResult): string {
   const name = nameOf(room, r.loserId);
   switch (r.reason) {
     case 'same-animal': {
-      const count = room.game ? (room.game.loseCount ?? loseCountFor(room.game.playerIds.length)) : 4;
+      const count = room.game ? loseCountNow(room.game) : 4;
       return `${name} perde: ha davanti ${r.animal ? countAnimal(count, r.animal) : `${count} carte uguali`}.`;
     }
     case 'empty-hand':
@@ -230,6 +231,10 @@ export function describeResult(room: Room, r: GameResult): string {
     case 'left':
       return `${name} perde: ha abbandonato la partita.`;
   }
+}
+
+export function describeWinner(room: Room, r: GameResult): string {
+  return r.winnerId ? ` Vince ${nameOf(room, r.winnerId)}, l'ultimo rimasto!` : '';
 }
 
 // ---------- chat ----------

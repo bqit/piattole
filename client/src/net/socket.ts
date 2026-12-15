@@ -87,7 +87,10 @@ export const api = {
     new Promise<Res>((res) => socket.emit('card:offer', { cardId, toId, claim }, res)).then(report),
   peek: () => new Promise<Res<Card>>((res) => socket.emit('card:peek', res)).then(report),
   pass: (toId: string, claim: Animal) => new Promise<Res>((res) => socket.emit('card:pass', { toId, claim }, res)).then(report),
-  challenge: (guess: Guess) => new Promise<Res>((res) => socket.emit('card:challenge', { guess }, res)).then(report),
+  challenge: (guess: Guess, animal?: Animal) => new Promise<Res>((res) => socket.emit('card:challenge', { guess, animal }, res)).then(report),
+  steal: (fromId: string) => new Promise<Res>((res) => socket.emit('card:steal', { fromId }, res)).then(report),
+  mutate: (cardId: number, animal: Animal) => new Promise<Res>((res) => socket.emit('card:mutate', { cardId, animal }, res)).then(report),
+  gift: (cardId: number) => new Promise<Res>((res) => socket.emit('card:gift', { cardId }, res)).then(report),
   say: (text: string) => new Promise<Res>((res) => socket.emit('chat:send', { text }, res)).then(report),
   react: (reaction: ReactionId) => new Promise<Res>((res) => socket.emit('chat:react', { reaction }, res)).then(report),
 };

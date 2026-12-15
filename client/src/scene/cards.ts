@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import type { ClientView } from '@piattole/shared';
 import { cardKey } from '../assets.ts';
-import { isMyOfferTurn, sortHand, useGame, type DealAnim } from '../store.ts';
+import { canPickCard, sortHand, useGame, type DealAnim } from '../store.ts';
 import { DEAL_FLIGHT, OFFER_FLIGHT, asideStart, dealStart } from '../timing.ts';
 import { CARD_RATIO, handPoses, opponentSlots, slotDeckPoint, type Board } from './board.ts';
 
@@ -123,7 +123,7 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
   const hIdx = hovered === null ? -1 : hand.findIndex((c) => c.id === hovered);
   const sIdx = selected === null ? -1 : hand.findIndex((c) => c.id === selected);
   const poses = handPoses(board, hand.length, sIdx, hIdx);
-  const canPick = isMyOfferTurn(view) && !deal;
+  const canPick = canPickCard(view) && !deal;
   hand.forEach((c, i) => {
     const hp = poses[i]!;
     out.push({

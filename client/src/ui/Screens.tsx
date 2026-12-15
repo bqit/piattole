@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   BOT_LEVELS,
   BOT_LEVEL_NAMES,
+  GAME_MODES,
+  MODE_HINTS,
+  MODE_NAMES,
+  TURN_ORDER_NAMES,
   MAX_LOSE_COUNT,
   MAX_PLAYERS,
   MIN_HAND_SIZE,
@@ -294,7 +298,6 @@ export function Lobby() {
             );
           })}
         </ol>
-        <RulesPanel view={view} isHost={isHost} />
 
         <div className="lobby-actions">
           {!isHost && me && (
@@ -338,6 +341,7 @@ export function Lobby() {
           </button>
         </div>
       </div>
+      <RulesPanel view={view} isHost={isHost} />
     </main>
   );
 }
@@ -371,9 +375,56 @@ function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
       </div>
     </div>
   );
+  const [open, setOpen] = useState(false);
+  const summary = `${MODE_NAMES[r.mode]}${r.turnOrder === 'rotate' ? ' · a turni' : ''}`;
   return (
-    <section className="rules-panel" aria-label="Regole della partita">
-      <h2 className="lobby-sub">Regole</h2>
+    <aside className={`rules-side ${open ? 'is-open' : ''}`} aria-label="Regole della partita">
+      <button
+        type="button"
+        className="rules-toggle"
+        aria-expanded={open}
+        onClick={() => {
+          sfx(open ? 'ui_close' : 'ui_open');
+          setOpen(!open);
+        }}
+      >
+        <span className="lobby-sub">Regole</span>
+        <span className="rules-mode">{summary}</span>
+        <span className="rules-chevron" aria-hidden="true">
+          {open ? '▸' : '◂'}
+        </span>
+      </button>
+      {!open && (
+        <p className="fine rules-short">
+          {hand} carte a testa · perde a {lose} uguali{bots ? ` · ${bots} bot` : ''}
+        </p>
+      )}
+      {open && (
+    <section className="rules-panel dialog-scroll">
+      <div className="rule-col">
+        <span className="rule-label">Modalità</span>
+        <div className="mode-grid" role="radiogroup" aria-label="Modalità">
+          {GAME_MODES.map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={r.mode === m} className={`btn ${r.mode === m ? 'is-on' : ''}`} disabled={!isHost} onClick={() => set({ mode: m })}>
+              {MODE_NAMES[m]}
+            </button>
+          ))}
+        </div>
+        <p className="fine mode-hint">{MODE_HINTS[r.mode]}</p>
+      </div>
+      <div className="rule-row">
+        <span className="rule-label">Turni</span>
+        <div className="segmented" role="radiogroup" aria-label="Chi inizia il turno dopo">
+          {(['taker', 'rotate'] as const).map((o) => (
+            <button key={o} type="button" role="radio" aria-checked={r.turnOrder === o} className={`btn ${r.turnOrder === o ? 'is-on' : ''}`} disabled={!isHost} onClick={() => set({ turnOrder: o })}>
+              {TURN_ORDER_NAMES[o]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="fine mode-hint">
+        {r.turnOrder === 'rotate' ? 'Dopo ogni carta tocca a chi siede dopo chi l’ha data, chiunque la prenda.' : 'Dopo ogni carta inizia chi se l’è presa.'}
+      </p>
       <Stepper label="Carte a testa" value={hand} auto={r.handSize === null} min={MIN_HAND_SIZE} max={maxHandSizeFor(n)} onSet={(v) => set({ handSize: v })} />
       <Stepper label="Uguali per perdere" value={lose} auto={r.loseCount === null} min={MIN_LOSE_COUNT} max={MAX_LOSE_COUNT} onSet={(v) => set({ loseCount: v })} />
       <div className="rule-row">
@@ -413,7 +464,10 @@ function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
       <p className="fine">
         {hand} carte a testa{aside > 0 ? `, ${aside} ${aside === 1 ? 'messa' : 'messe'} da parte` : ''}. Perde chi ha davanti {lose} carte uguali
         {view.players.length === 2 ? '. In due non si passa.' : '.'}
+        {r.mode === 'royale' && r.loseCount === null ? ' In Battle Royale il limite segue chi resta (5 uguali quando restate in due).' : ''}
       </p>
     </section>
+      )}
+    </aside>
   );
 }

@@ -19,6 +19,8 @@ export function useStatus(): { text: string; tone: Tone } {
   if (!view?.game) return { text: '', tone: 'wait' };
   const g = view.game;
   if (view.phase === 'over' && view.result) {
+    const w = view.result.winnerId;
+    if (w) return w === view.meId ? { text: 'Finita. Sei l’ultimo rimasto!', tone: 'mine' } : { text: `Finita. Vince ${playerName(view, w)}.`, tone: 'wait' };
     return view.result.loserId === view.meId
       ? { text: 'Finita. Hai perso tu.', tone: 'alert' }
       : { text: `Finita. Ha perso ${view.result.loserName}.`, tone: 'wait' };
@@ -32,6 +34,11 @@ export function useStatus(): { text: string; tone: Tone } {
     return selected === null
       ? { text: 'Tocca a te. Scegli una carta da rifilare.', tone: 'mine' }
       : { text: 'Tocca a te. A chi la dai, e cosa dici?', tone: 'mine' };
+  }
+  if (g.turnPhase === 'gift' && g.gift) {
+    return g.gift.fromId === view.meId
+      ? { text: `Hai visto giusto! Regala una carta a ${playerName(view, g.gift.toId)}.`, tone: 'mine' }
+      : { text: `${playerName(view, g.gift.fromId)} regala una carta a ${playerName(view, g.gift.toId)}.`, tone: 'wait' };
   }
   const t = g.transit;
   if (t && t.toId === view.meId) {
@@ -154,6 +161,13 @@ function reasonText(view: ClientView): string {
   }
 }
 
+/** Battle Royale: chi ha vinto. */
+function royaleText(view: ClientView): string {
+  const w = view.result?.winnerId;
+  if (!w) return '';
+  return w === view.meId ? 'Sei l’ultimo rimasto al tavolo.' : `Ultimo rimasto: ${playerName(view, w)}.`;
+}
+
 export function GameOver() {
   const view = useGame((s) => s.view);
   const over = useGame((s) => s.over);
@@ -174,7 +188,7 @@ export function GameOver() {
   }, [over, ended, pending]);
 
   if (!view || view.phase !== 'over' || !view.result || !shown) return null;
-  const lost = view.result.loserId === view.meId;
+  const lost = view.result.winnerId ? view.result.winnerId !== view.meId : view.result.loserId === view.meId;
   const animal = view.result.animal;
 
   return (
@@ -199,7 +213,7 @@ export function GameOver() {
         {animal && <img className="go-icon" src={iconUrl(animal)} alt="" width={64} height={64} />}
         {lost ? 'HAI PERSO!' : 'HAI VINTO!'}
       </h2>
-      <p className="go-sub">{lost ? reasonText(view) : `Ha perso ${view.result.loserName}. ${reasonText(view)}`}</p>
+      <p className="go-sub">{view.result.winnerId ? royaleText(view) : lost ? reasonText(view) : `Ha perso ${view.result.loserName}. ${reasonText(view)}`}</p>
       <div className="go-actions">
         <button
           type="button"
