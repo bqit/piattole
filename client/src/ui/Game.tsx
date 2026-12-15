@@ -759,8 +759,8 @@ function Controls({ view }: { view: ClientView }) {
       {/* la risposta sta vicino alla carta in gioco, dove c'è la barra di scelta */}
       {answering && !seerOpen && (
         <p
-          className="from-note"
-          style={{ left: board.center.x, top: board.center.y + (board.centerCardW * 1.15 * 88) / 63 / 2 + 6, '--seat': seatColor(view.players.find((p) => p.id === t.fromId)?.color ?? 0) } as CSSProperties}
+          className="from-note is-under-claim"
+          style={{ left: board.center.x - Math.round(board.centerCardW * 1.15 * 0.55) - 18, top: board.center.y + 34, '--seat': seatColor(view.players.find((p) => p.id === t.fromId)?.color ?? 0) } as CSSProperties}
         >
           da <b>{playerName(view, t.fromId)}</b>
         </p>

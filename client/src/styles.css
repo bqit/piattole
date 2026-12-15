@@ -2458,3 +2458,9 @@ dialog .crt {
 .opp-timer.is-danger {
   background: var(--red);
 }
+
+/* «da Luca» sotto la scritta della dichiarazione, allineato a destra come lei */
+.from-note.is-under-claim {
+  transform: translateX(-100%);
+  text-align: right;
+}
