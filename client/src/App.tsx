@@ -3,6 +3,7 @@ import { preloadAssets } from './assets.ts';
 import { installAudioDirector } from './audio/director.ts';
 import { installAudioUnlock } from './audio/sfx.ts';
 import { startNetwork } from './net/socket.ts';
+import { installPresence } from './presence.ts';
 import { GameCanvas } from './scene/Scene.tsx';
 import { useGame } from './store.ts';
 import { ChatDock } from './ui/ChatDock.tsx';
@@ -20,6 +21,7 @@ export function App() {
     installAudioUnlock();
     installAudioDirector();
     startNetwork();
+    installPresence();
     preloadAssets((done, total) => useGame.setState({ progress: done / total }))
       .then(() => useGame.setState({ assetsReady: true }))
       .catch((e: unknown) => useGame.getState().toast(e instanceof Error ? e.message : String(e), 'error'));

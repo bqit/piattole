@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
-import type { Animal, Card, ClientToServerEvents, Guess, ReactionId, RoomRules, ServerToClientEvents, Session } from '@piattole/shared';
+import type { Animal, Card, ClientToServerEvents, Guess, ReactionId, RoomRules, RoomSummary, ServerToClientEvents, Session } from '@piattole/shared';
+import { NEEDS_PASSWORD } from '@piattole/shared';
 import { enqueue, resetQueue } from '../anim/queue.ts';
 import { sfx } from '../audio/sfx.ts';
 import { useGame } from '../store.ts';
@@ -71,13 +72,17 @@ export const api = {
     if (report(r).ok && r.ok) saveSession(r.data);
     return r.ok;
   },
-  async join(name: string, code: string): Promise<boolean> {
+  /** Entra in una stanza. Se serve la password risponde 'password' (e non mostra l'errore). */
+  async join(name: string, code: string, password?: string): Promise<boolean | 'password'> {
     if (!requireConnection()) return false;
     rememberName(name);
-    const r = await new Promise<Res<Session>>((res) => socket.emit('room:join', { name, code }, res));
+    const r = await new Promise<Res<Session>>((res) => socket.emit('room:join', { name, code, password }, res));
+    if (!r.ok && r.error === NEEDS_PASSWORD) return 'password';
     if (report(r).ok && r.ok) saveSession(r.data);
     return r.ok;
   },
+  rooms: () => new Promise<Res<RoomSummary[]>>((res) => socket.emit('rooms:list', res)),
+  access: (open: boolean, password: string) => new Promise<Res>((res) => socket.emit('room:access', { open, password }, res)).then(report),
   async leave(): Promise<void> {
     if (socket.connected) await new Promise<Res>((res) => socket.emit('room:leave', res));
     saveSession(null);

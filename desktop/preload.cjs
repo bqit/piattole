@@ -6,6 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('piattoleDesktop', {
   quit: () => ipcRenderer.send('app:quit'),
+  setPresence: (a) => ipcRenderer.send('app:presence', a ?? null),
   setFullscreen: (on) => ipcRenderer.send('app:fullscreen', !!on),
   isFullscreen: () => ipcRenderer.invoke('app:is-fullscreen'),
   onFullscreen: (cb) => {

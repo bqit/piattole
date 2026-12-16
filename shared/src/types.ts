@@ -107,6 +107,8 @@ export interface ClientView {
   result: ResultView | null;
   log: LogEntry[];
   rules: RoomRules;
+  /** Stanza aperta (compare nella lista) o chiusa; la password la vede solo l'host. */
+  access: { open: boolean; locked: boolean; password: string };
   /** Partite giocate in questa stanza. */
   gamesPlayed: number;
 }

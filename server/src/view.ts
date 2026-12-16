@@ -68,6 +68,7 @@ export function buildView(room: Room, playerId: string): ClientView {
     result: room.result ? { ...room.result, loserName: room.resultName || nameOf(room, room.result.loserId) } : null,
     log: room.log.slice(-60),
     rules: { ...(room.rules ?? DEFAULT_RULES) },
+    access: { open: room.open !== false, locked: !!room.password, password: playerId === room.hostId ? (room.password ?? '') : '' },
     gamesPlayed: room.gamesPlayed ?? 0,
   };
 }

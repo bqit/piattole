@@ -3112,3 +3112,213 @@ html.has-crt-cursor * {
 .transfer .fine.is-bad {
   color: var(--num-danger, #ff5a4a);
 }
+
+/* una scritta che è già sfumata da sola non deve riapparire per l'uscita */
+.pop.is-gone {
+  visibility: hidden;
+}
+
+/* ---------- home: stanze aperte e carte ---------- */
+.home-menu > .home-extra {
+  display: flex;
+  gap: var(--s3);
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.home-menu .pw-form {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+}
+.home-menu .pw-form p {
+  margin: 0;
+  text-shadow: var(--text-outline);
+}
+.pw-input {
+  width: 14ch;
+  padding: 0 12px;
+  font-size: var(--fs-lg);
+}
+.home-menu .pw-input {
+  height: 64px;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.rooms-dialog .dialog-scroll {
+  padding: var(--s3);
+}
+.rooms-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+.room-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: 8px 10px;
+  background: var(--panel-deep);
+  border: var(--border) solid var(--panel-line);
+  border-radius: var(--radius-sm);
+}
+.room-code {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  color: var(--num-warm);
+  letter-spacing: 0.08em;
+  text-shadow: var(--text-outline);
+}
+.room-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.room-info b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-info small {
+  color: var(--ink-dim);
+}
+.room-count {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+.rooms-empty {
+  text-align: center;
+  padding: var(--s4) var(--s2);
+}
+.rooms-empty p {
+  margin: 0 0 var(--s2);
+}
+
+/* ---------- lobby: aperta / chiusa ---------- */
+.access-pw {
+  gap: var(--s2);
+}
+.access-pw .pw-input {
+  flex: 1;
+  min-height: 40px;
+  background: var(--panel-deep);
+  border: var(--border) solid var(--panel-line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--fs-md);
+}
+
+/* ---------- galleria delle carte ---------- */
+.screen.gallery {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+  overflow: hidden;
+}
+.gallery-head {
+  width: min(1100px, 100%);
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+.gallery-title {
+  margin: 0;
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 5vw, 56px);
+  font-weight: 400;
+  color: var(--ink);
+  text-shadow: var(--text-outline), 0 4px 0 var(--outline);
+}
+.gallery-jump {
+  display: flex;
+  gap: 4px;
+}
+.gallery-jump a {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--panel);
+  border: var(--border) solid var(--panel-line);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 3px 0 var(--panel-shadow);
+}
+.gallery-jump a:hover {
+  border-color: var(--num-warm);
+}
+.gallery-scroll {
+  width: min(1100px, 100%);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  padding-right: 6px;
+}
+.gallery-lead {
+  margin: 0 0 var(--s3);
+  text-align: center;
+  text-shadow: var(--text-outline);
+}
+.gallery-group {
+  margin-bottom: var(--s4);
+  scroll-margin-top: var(--s2);
+}
+.gallery-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: var(--s3);
+  padding: var(--s3);
+}
+.gallery-card {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.15s var(--ease-pop);
+}
+.gallery-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 4px 0 var(--panel-shadow));
+}
+.gallery-card:hover,
+.gallery-card:focus-visible {
+  transform: translateY(-6px) rotate(-2deg);
+}
+.gallery-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--s5);
+  background: rgb(7 11 20 / 0.82);
+  border: 0;
+  cursor: zoom-out;
+}
+.gallery-zoom img {
+  max-height: 86vh;
+  width: auto;
+  max-width: 90vw;
+  animation: pop-in 0.25s var(--ease-pop) both;
+  filter: drop-shadow(0 8px 0 var(--panel-shadow));
+}
+@media (prefers-reduced-motion: reduce) {
+  .gallery-card,
+  .gallery-zoom img {
+    transition: none;
+    animation: none;
+  }
+}

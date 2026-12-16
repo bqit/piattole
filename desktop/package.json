@@ -1,7 +1,7 @@
 {
   "name": "piattole-desktop",
   "productName": "Piattole",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Piattole per Windows: apre il gioco online e si aggiorna da solo.",
   "author": "Piattole",
   "private": true,
@@ -17,6 +17,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "discord.cjs",
       "loading.html",
       "assets/**",
       "build/icon.png"
@@ -51,5 +52,6 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
-  }
+  },
+  "discordClientId": ""
 }

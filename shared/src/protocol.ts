@@ -3,6 +3,20 @@ import type { ReactionId } from './social.ts';
 import type { Card, ChatMessage, ClientView, Guess } from './types.ts';
 import type { BotLevel, RoomRules } from './rules.ts';
 
+/** Una stanza aperta, come si vede nella lista della home. */
+export interface RoomSummary {
+  code: string;
+  host: string;
+  players: number;
+  max: number;
+  mode: import('./rules.ts').GameMode;
+}
+
+/** Errori di ingresso che il client riconosce per chiedere la password. */
+export const NEEDS_PASSWORD = 'Questa stanza ha una password.';
+export const WRONG_PASSWORD = 'Password sbagliata.';
+export const MAX_PASSWORD_LENGTH = 24;
+
 export interface Session {
   playerId: string;
   token: string;
@@ -108,7 +122,9 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   'room:create': (p: { name: string }, ack: Ack<Session>) => void;
-  'room:join': (p: { name: string; code: string }, ack: Ack<Session>) => void;
+  'room:join': (p: { name: string; code: string; password?: string }, ack: Ack<Session>) => void;
+  'room:access': (p: { open: boolean; password: string }, ack: Ack) => void;
+  'rooms:list': (ack: Ack<RoomSummary[]>) => void;
   'session:resume': (p: { playerId: string; token: string; roomCode: string }, ack: Ack) => void;
   'room:leave': (ack: Ack) => void;
   'room:ready': (p: { ready: boolean }, ack: Ack) => void;

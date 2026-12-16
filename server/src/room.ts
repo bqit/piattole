@@ -54,6 +54,9 @@ export interface Room {
   chat: ChatMessage[];
   chatSeq: number;
   rules: RoomRules;
+  /** Aperta: compare nella lista delle stanze. Chiusa: si entra solo col codice (e la password, se c'è). */
+  open: boolean;
+  password: string;
   gamesPlayed: number;
   /** Timer della prossima mossa di un bot. */
   botTimer: ReturnType<typeof setTimeout> | null;
@@ -139,6 +142,8 @@ export function createRoom(host: RoomPlayer): Room {
     chat: [],
     chatSeq: 0,
     rules: { ...DEFAULT_RULES },
+    open: true,
+    password: '',
     gamesPlayed: 0,
     botTimer: null,
   };

@@ -8,6 +8,11 @@
 const { app, BrowserWindow, dialog, shell, Menu, net, ipcMain } = require('electron');
 const path = require('node:path');
 const { autoUpdater } = require('electron-updater');
+const { createPresence } = require('./discord.cjs');
+
+/** Application ID dell'app Discord (Developer Portal). Vuoto: Rich Presence spenta. */
+const DISCORD_CLIENT_ID = process.env.PIATTOLE_DISCORD_ID || require('./package.json').discordClientId || '';
+let presence = null;
 
 const GAME_URL = process.env.PIATTOLE_URL || 'https://piattole.onrender.com';
 const GAME_ORIGIN = new URL(GAME_URL).origin;
@@ -98,6 +103,11 @@ function setupBridge() {
     if (fromGame(e) && win) win.setFullScreen(!!on);
   });
   ipcMain.handle('app:is-fullscreen', () => !!win?.isFullScreen());
+  if (/^\d{15,22}$/.test(DISCORD_CLIENT_ID)) presence = createPresence(DISCORD_CLIENT_ID);
+  ipcMain.on('app:presence', (e, a) => {
+    if (fromGame(e) && presence) presence.set(a && typeof a === 'object' ? a : null);
+  });
+  app.on('before-quit', () => presence?.close());
 }
 
 function setupUpdates() {

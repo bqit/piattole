@@ -26,6 +26,7 @@ import { useGame } from '../store.ts';
 import { HoldButton, LevelTag, Swatch, WinStar } from './common.tsx';
 import { levelOf, loadXp } from '../progress.ts';
 import { QuitAppButton, SettingsButton } from './Hud.tsx';
+import { CardGallery, RoomsDialog } from './Browse.tsx';
 
 const ROOM_PARAM = 'room';
 
@@ -95,27 +96,55 @@ export function Home() {
   const invited = useRef(roomFromUrl()).current;
   const autoTried = useRef(false);
   const trimmed = name.trim();
+  const [page, setPage] = useState<'home' | 'cards'>('home');
+  const [roomsOpen, setRoomsOpen] = useState(false);
+  /** Stanza chiusa con password: il codice per cui la sto chiedendo. */
+  const [pwFor, setPwFor] = useState<string | null>(null);
+  const [pw, setPw] = useState('');
 
-  const run = async (fn: () => Promise<boolean>) => {
+  const run = async (fn: () => Promise<boolean | 'password'>, code?: string) => {
     setSending(true);
     sfx('confirm');
     const ok = await fn();
     setSending(false);
-    if (ok) clearRoomFromUrl();
+    if (ok === 'password' && code) {
+      setRoomsOpen(false);
+      setPwFor(code);
+      setPw('');
+      return;
+    }
+    if (ok) {
+      clearRoomFromUrl();
+      setPwFor(null);
+    }
+  };
+  const joinCode = (c: string) => {
+    if (!trimmed) {
+      useGame.getState().toast('Scrivi prima un nickname.', 'error');
+      return;
+    }
+    void run(() => api.join(trimmed, c), c);
   };
 
   // Link d'invito con un nickname già ricordato: entra subito.
   useEffect(() => {
     if (autoTried.current || !invited || !connected || resuming || !lastName().trim()) return;
     autoTried.current = true;
-    void run(() => api.join(lastName().trim(), invited));
+    void run(() => api.join(lastName().trim(), invited), invited);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, resuming]);
 
   const onJoin = (e: FormEvent) => {
     e.preventDefault();
-    if (trimmed && code.length === ROOM_CODE_LENGTH) void run(() => api.join(trimmed, code));
+    if (trimmed && code.length === ROOM_CODE_LENGTH) void run(() => api.join(trimmed, code), code);
   };
+  const onPassword = (e: FormEvent) => {
+    e.preventDefault();
+    const c = pwFor;
+    if (c && trimmed && pw) void run(() => api.join(trimmed, c, pw), c);
+  };
+
+  if (page === 'cards') return <CardGallery onBack={() => setPage('home')} />;
 
   if (resuming) {
     return (
@@ -154,7 +183,32 @@ export function Home() {
           />
         </label>
 
-        {invited ? (
+        {pwFor ? (
+          <form className="stack pw-form" onSubmit={onPassword}>
+            <p>
+              La stanza <b className="code-inline" translate="no">{pwFor}</b> è chiusa con una password.
+            </p>
+            <div className="join-row">
+              <input
+                className="pw-input"
+                type="password"
+                value={pw}
+                autoFocus
+                maxLength={24}
+                placeholder="Password"
+                aria-label="Password della stanza"
+                autoComplete="off"
+                onChange={(e) => setPw(e.target.value)}
+              />
+              <button type="submit" className="btn orange big" disabled={!pw || !trimmed || sending || !connected}>
+                Entra
+              </button>
+            </div>
+            <button type="button" className="btn slate" onClick={() => setPwFor(null)}>
+              Indietro
+            </button>
+          </form>
+        ) : invited ? (
           <form className="stack" onSubmit={onJoin}>
             <p>
               Ti aspettano nella stanza <b className="code-inline" translate="no">{invited}</b>.
@@ -196,6 +250,29 @@ export function Home() {
           </div>
         )}
         {connected && !trimmed && <p className="why">Scrivi prima un nickname.</p>}
+        <div className="home-extra">
+          <button
+            type="button"
+            className="btn blue"
+            disabled={!connected}
+            onClick={() => {
+              sfx('ui_open');
+              setRoomsOpen(true);
+            }}
+          >
+            Stanze aperte
+          </button>
+          <button
+            type="button"
+            className="btn slate"
+            onClick={() => {
+              sfx('ui_open');
+              setPage('cards');
+            }}
+          >
+            Le carte
+          </button>
+        </div>
         {!connected && (
           <p className="why warn" role="alert">
             Il server non risponde su {SERVER_URL}. È acceso?
@@ -203,6 +280,7 @@ export function Home() {
         )}
       </div>
       </div>
+      <RoomsDialog open={roomsOpen} onClose={() => setRoomsOpen(false)} onJoin={joinCode} disabled={sending || !connected} />
     </main>
   );
 }
@@ -383,11 +461,12 @@ function RulesPanel({ view, isHost }: { view: ClientView; isHost: boolean }) {
       </button>
       {!open && (
         <p className="fine rules-short">
-          {`${hand} carte a testa · perde a ${lose} uguali${bots ? ` · ${bots} bot` : ''}`}
+          {`${view.access.open ? 'Aperta' : view.access.locked ? 'Chiusa con password' : 'Chiusa'} · ${hand} carte a testa · perde a ${lose} uguali${bots ? ` · ${bots} bot` : ''}`}
         </p>
       )}
       {open && (
     <section className="rules-panel dialog-scroll">
+      <AccessRow view={view} isHost={isHost} />
       <div className="rule-col">
         <span className="rule-label">Modalità</span>
         <div className="mode-grid" role="radiogroup" aria-label="Modalità">
@@ -524,5 +603,60 @@ function MyLevel() {
         </span>
       </div>
     </section>
+  );
+}
+
+/** Aperta (compare tra le stanze aperte) o chiusa (solo col codice, con password facoltativa). */
+function AccessRow({ view, isHost }: { view: ClientView; isHost: boolean }) {
+  const a = view.access;
+  const [pw, setPw] = useState(a.password);
+  useEffect(() => setPw(a.password), [a.password]);
+  const save = (open: boolean, password: string) => {
+    sfx('click');
+    void api.access(open, password);
+  };
+  return (
+    <div className="rule-col access">
+      <div className="rule-row">
+        <span className="rule-label">Stanza</span>
+        <div className="segmented" role="radiogroup" aria-label="Chi può trovare la stanza">
+          {[true, false].map((o) => (
+            <button key={String(o)} type="button" role="radio" aria-checked={a.open === o} className={`btn ${a.open === o ? 'is-on' : ''}`} disabled={!isHost} onClick={() => save(o, o ? '' : pw)}>
+              {o ? 'Aperta' : 'Chiusa'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!a.open && isHost && (
+        <form
+          className="rule-row access-pw"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(false, pw.trim());
+          }}
+        >
+          <input
+            className="pw-input"
+            value={pw}
+            maxLength={24}
+            placeholder="Password (facoltativa)"
+            aria-label="Password della stanza"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setPw(e.target.value)}
+          />
+          <button type="submit" className="btn" disabled={pw.trim() === a.password}>
+            {pw.trim() ? 'Salva' : a.password ? 'Togli' : 'Salva'}
+          </button>
+        </form>
+      )}
+      <p className="fine mode-hint">
+        {a.open
+          ? 'Compare tra le stanze aperte nella schermata iniziale: chiunque può entrare.'
+          : a.locked
+            ? 'Non compare nella lista. Per entrare servono il codice e la password.'
+            : 'Non compare nella lista: si entra solo con il codice o il link.'}
+      </p>
+    </div>
   );
 }

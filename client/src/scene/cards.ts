@@ -146,8 +146,11 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
 
   const steal = useGame.getState().steal;
   // La mia mano.
-  const arrival = new Map(view.myHand.map((c, j) => [c.id, j]));
-  const hand = deal ? view.myHand.slice() : sortHand(view.myHand);
+  // la carta pescata non è ancora in mano finché non parte dal mazzo: niente buco anticipato
+  const waiting = draw && draw.playerId === me && !draw.landed ? draw.cardId : undefined;
+  const myHand = waiting === undefined ? view.myHand : view.myHand.filter((c) => c.id !== waiting);
+  const arrival = new Map(myHand.map((c, j) => [c.id, j]));
+  const hand = deal ? myHand.slice() : sortHand(myHand);
   const hIdx = hovered === null ? -1 : hand.findIndex((c) => c.id === hovered);
   const sIdx = selected === null ? -1 : hand.findIndex((c) => c.id === selected);
   const poses = handPoses(board, hand.length, sIdx, hIdx);
@@ -166,7 +169,7 @@ export function build(view: ClientView, board: Board, deal: DealAnim | null, hov
         steal?.gained?.cardId === c.id
           ? { from: { ...playerAnchor(board, view, steal.gained.fromId), w: board.deck.cardW * 0.55, rot: -0.6 }, duration: 0.8 }
           : draw?.cardId === c.id && draw.playerId === me
-            ? { from: deck, at: draw.at, duration: 0.65 }
+            ? { from: deck, duration: 0.65 }
             : dealSpawn(me, arrival.get(c.id) ?? 0),
       hand: { cardId: c.id, index: i, interactive: canPick },
     });
@@ -221,10 +224,13 @@ export function useCards(): CardVisual[] {
   const steal = useGame((s) => s.steal);
   const selected = useGame((s) => s.selectedCardId);
   const sort = useGame((s) => s.handSort);
+  const draw = useGame((s) => s.draw);
+  const outScreen = useGame((s) => s.outScreen);
+  const ghost = useGame((s) => s.ghostHand);
   return useMemo(
     () => (view ? build(view, board, deal, hovered, selected) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, board, deal, reveal, hovered, selected, sort, steal],
+    [view, board, deal, reveal, hovered, selected, sort, steal, draw, outScreen, ghost],
   );
 }
 

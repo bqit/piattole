@@ -232,7 +232,13 @@ function apply(item: Item, skip: boolean): number {
           // la carta pescata parte dal mazzo infinito solo dopo che la carta è girata e l'esito è a schermo
           const had = new Set((prev?.myHand ?? []).map((c) => c.id));
           const drawn = event.drawerId === me ? view.myHand.filter((c) => !had.has(c.id)).at(-1) : undefined;
-          useGame.setState({ draw: { cardId: drawn?.id, playerId: event.drawerId, at: now + ms - 250 } });
+          const at = now + ms - 250;
+          useGame.setState({ draw: { cardId: drawn?.id, playerId: event.drawerId, at } });
+          // la mano fa spazio solo ora, quando l'esito è a schermo e la carta parte dal mazzo
+          later(ms - 250, () => {
+            const d = useGame.getState().draw;
+            if (d && d.at === at) useGame.setState({ draw: { ...d, landed: true } });
+          });
         }
       }
       break;

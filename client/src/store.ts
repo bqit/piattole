@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { computeBoard, type Board } from './scene/board.ts';
 import type { Animal, Card, ChatMessage, ClientView, DealEvent, PassedEvent, ResolvedEvent, Session } from '@piattole/shared';
+import { ANIMALS } from '@piattole/shared';
 
 /** Distribuzione in corso. `ts` è il moltiplicatore dei tempi letto quando è partita. */
 export interface DealAnim extends DealEvent {
@@ -112,7 +113,7 @@ interface State {
   killHold: Record<string, number>;
   /** La mano che avevo quando sono uscito: resta sul tavolo finché non scelgo di guardare. */
   ghostHand: Card[];
-  draw: { cardId?: number; playerId: string; at: number } | null;
+  draw: { cardId?: number; playerId: string; at: number; landed?: boolean } | null;
   steal: { gained?: { cardId: number; fromId: string }; lost?: { card: Card; toId: string }; at: number } | null;
   koIds: string[];
   /** Conteggi della partita in corso per l'esperienza. */
@@ -278,7 +279,9 @@ export function playerName(view: ClientView | null, id: string | null | undefine
 
 /** La mano ordinata per animale (gli id sono raggruppati per animale), o come è arrivata. */
 export function sortHand(cards: Card[]): Card[] {
-  return useGame.getState().handSort === 'arrival' ? cards.slice() : cards.slice().sort((a, b) => a.id - b.id);
+  if (useGame.getState().handSort === 'arrival') return cards.slice();
+  // per animale (nell'ordine del mazzo), poi per id: le carte pescate nel Battle Royale hanno id alti
+  return cards.slice().sort((a, b) => ANIMALS.indexOf(a.animal) - ANIMALS.indexOf(b.animal) || a.id - b.id);
 }
 
 let popSeq = 0;

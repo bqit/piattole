@@ -33,6 +33,10 @@ import {
   TURN_ORDER_NAMES,
   type GameMode,
   type TurnOrder,
+  MAX_PASSWORD_LENGTH,
+  NEEDS_PASSWORD,
+  WRONG_PASSWORD,
+  type RoomSummary,
 } from '@piattole/shared';
 import { decide } from './game/bot.ts';
 import { challenge, giftCard, loseCountNow, mutateCard, offerCard, passCard, peekCard, setupGame, stealCard, timeoutTurn, type GameState } from './game/engine.ts';
@@ -450,6 +454,11 @@ io.on('connection', (socket: PSocket) => {
     if (!room) return ack({ ok: false, error: `La stanza ${code || '?'} non esiste.` });
     const err = joinError(room);
     if (err) return ack({ ok: false, error: err });
+    if (room.password) {
+      const pw = String(p?.password ?? '');
+      if (!pw) return ack({ ok: false, error: NEEDS_PASSWORD });
+      if (pw !== room.password) return ack({ ok: false, error: WRONG_PASSWORD });
+    }
     const c = ctx(socket);
     if (c) {
       detach(socket);
@@ -463,6 +472,19 @@ io.on('connection', (socket: PSocket) => {
     bind(socket, room, player);
     ack({ ok: true, data: sessionOf(room, player) });
     broadcast(room);
+  });
+
+  socket.on('rooms:list', (ack) => {
+    if (typeof ack !== 'function') return;
+    const list: RoomSummary[] = [];
+    for (const room of rooms.values()) {
+      if (!room.open || room.password || joinError(room)) continue;
+      if (!room.players.some((x) => !x.isBot && x.connected)) continue;
+      const host = room.players.find((x) => x.id === room.hostId);
+      list.push({ code: room.code, host: host?.name ?? '?', players: room.players.length, max: MAX_PLAYERS, mode: room.rules.mode });
+    }
+    list.sort((a, b) => b.players - a.players || a.code.localeCompare(b.code));
+    ack({ ok: true, data: list.slice(0, 50) });
   });
 
   socket.on('session:resume', (p, ack) => {
@@ -606,6 +628,19 @@ io.on('connection', (socket: PSocket) => {
     if (c.room.phase === 'playing') return 'La partita è già iniziata.';
     return c;
   };
+
+  socket.on('room:access', (p, ack) => {
+    const c = hostInLobby();
+    if (typeof c === 'string') return ack({ ok: false, error: c });
+    const open = p?.open !== false;
+    const password = open ? '' : String(p?.password ?? '').trim().slice(0, MAX_PASSWORD_LENGTH);
+    const changed = c.room.open !== open;
+    c.room.open = open;
+    c.room.password = password;
+    if (changed) announce(c.room, open ? 'La stanza ora è aperta: compare nella lista.' : 'La stanza ora è chiusa: si entra solo col codice.');
+    ack({ ok: true });
+    broadcast(c.room);
+  });
 
   socket.on('room:rules', (p, ack) => {
     const c = hostInLobby();

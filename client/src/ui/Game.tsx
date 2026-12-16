@@ -592,7 +592,7 @@ function CenterPop() {
   return (
     <p
       key={shownPop.id}
-      className={`pop pop-${shownPop.tone} pop-anim-${shownPop.anim ?? 'pop'} ${leaving ? 'is-leaving' : ''}`}
+      className={`pop pop-${shownPop.tone} pop-anim-${shownPop.anim ?? 'pop'} ${leaving ? (shownPop.sticky ? 'is-leaving' : 'is-gone') : ''}`}
       style={{ left: right, top: board.center.y, maxWidth: room, ...(shownPop.animal ? { '--pop-color': ANIMAL_COLORS[shownPop.animal] } : {}) } as CSSProperties}
       aria-live="polite"
     >
@@ -711,6 +711,11 @@ function Controls({ view }: { view: ClientView }) {
   // modalità: Ruba / Muta aperti, Veggente che sceglie l'animale
   const [power, setPower] = useState<null | 'steal' | 'mutate'>(null);
   const [seerOpen, setSeerOpen] = useState(false);
+  /** Veggente: l'animale scelto, che parte solo premendo «Prevedi». */
+  const [seerPick, setSeerPick] = useState<Animal | null>(null);
+  useEffect(() => {
+    if (!seerOpen) setSeerPick(null);
+  }, [seerOpen]);
   const [mutFrom, setMutFrom] = useState<Animal | null>(null);
   const [mutTo, setMutTo] = useState<Animal | null>(null);
 
@@ -964,18 +969,28 @@ function Controls({ view }: { view: ClientView }) {
               <button
                 key={a}
                 type="button"
+                role="radio"
+                aria-checked={seerPick === a}
                 className="chip chip-animal"
                 title={ANIMAL_NAMES[a]}
                 disabled={sending}
-                onClick={() => void act(() => api.challenge('false', a))}
+                onClick={() => {
+                  sfx('click');
+                  setSeerPick(a);
+                }}
               >
                 <img src={iconUrl(a)} alt={ANIMAL_NAMES[a]} width={32} height={32} />
               </button>
             ))}
           </div>
           <div className="choice-act">
-            <Act tone="slate" onClick={() => setSeerOpen(false)}>
-              Indietro
+            <Act
+              tone="blue"
+              onClick={() => seerPick && void act(() => api.challenge('false', seerPick))}
+              disabled={!seerPick || sending}
+              why="Scegli prima l’animale."
+            >
+              Prevedi
             </Act>
           </div>
           <p className="choice-hint">Non è vero: allora cos’è? Se indovini anche l’animale, regali una carta in più.</p>
